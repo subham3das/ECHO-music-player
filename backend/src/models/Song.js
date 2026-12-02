@@ -1,0 +1,85 @@
+import mongoose from 'mongoose'
+
+const songSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: [true, 'Song title is required'],
+      trim: true,
+      maxlength: [200, 'Title cannot exceed 200 characters'],
+    },
+    artist: {
+      type: String,
+      default: 'Unknown Artist',
+      trim: true,
+      maxlength: [150, 'Artist cannot exceed 150 characters'],
+    },
+    album: {
+      type: String,
+      default: 'Unknown Album',
+      trim: true,
+      maxlength: [150, 'Album cannot exceed 150 characters'],
+    },
+    genre: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [80, 'Genre cannot exceed 80 characters'],
+    },
+    year: {
+      type: Number,
+      default: null,
+      min: 1900,
+      max: 2100,
+    },
+    coverImage: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    audioFile: {
+      type: String,
+      required: [true, 'Audio file reference is required'],
+      trim: true,
+    },
+    duration: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    fileSize: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    mimeType: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    uploadedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    playCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    isFavorite: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  {
+    timestamps: true,
+  },
+)
+
+songSchema.index({ title: 1 })
+songSchema.index({ artist: 1 })
+songSchema.index({ uploadedBy: 1 })
+songSchema.index({ uploadedBy: 1, title: 1, artist: 1 })
+
+export const Song = mongoose.model('Song', songSchema)

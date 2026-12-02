@@ -1,0 +1,217 @@
+import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { NavLink, Outlet } from 'react-router-dom'
+import { Avatar, Button, EchoLogo } from '../components/ui'
+import { PlayerProvider } from '../components/player/PlayerProvider'
+import { MOBILE_PRIMARY_NAV_ITEMS, NAV_ITEMS } from '../constants/routes'
+import { useAuth } from '../hooks/useAuth'
+import { usePlayerStore } from '../store/playerStore.js'
+import { useThemeStore } from '../store/useThemeStore'
+import { cn } from '../utils/cn'
+
+function NavLinks({ items, onNavigate }) {
+  return items.map((item) => {
+    const Icon = item.icon
+    return (
+      <NavLink
+        key={item.id}
+        to={item.path}
+        end={item.path === '/'}
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          cn(
+            'flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors',
+            isActive
+              ? 'border border-echo-primary/30 bg-echo-primary/15 text-echo-text'
+              : 'border border-transparent text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
+          )
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <Icon className={cn('h-4 w-4', isActive ? 'text-echo-primary' : 'text-echo-muted')} />
+            <span>{item.label}</span>
+          </>
+        )}
+      </NavLink>
+    )
+  })
+}
+
+export function AuthenticatedLayout() {
+  const { user, logout } = useAuth()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const hasActiveTrack = usePlayerStore((state) => Boolean(state.currentTrack))
+  const mode = useThemeStore((state) => state.mode)
+  const toggleMode = useThemeStore((state) => state.toggleMode)
+
+  return (
+    <PlayerProvider>
+      <div className="flex min-h-dvh w-full overflow-x-clip bg-echo-bg text-echo-text echo-glow">
+      <aside
+        aria-label="Desktop sidebar"
+        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:overflow-y-auto md:border-r md:border-echo-border md:bg-echo-surface/75 md:backdrop-blur-xl"
+      >
+        <div className="flex h-16 items-center border-b border-echo-border px-6">
+          <EchoLogo />
+        </div>
+
+        <nav className="flex-1 space-y-1 p-3">
+          <NavLinks items={NAV_ITEMS} />
+        </nav>
+
+        <div className="border-t border-echo-border p-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--echo-hover)] px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Avatar name={user?.name || 'Echo User'} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-echo-text">
+                  {user?.name || 'Echo User'}
+                </p>
+                <p className="truncate text-[11px] text-echo-muted">{user?.email || ''}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleMode}
+                aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                className="h-8 w-8"
+              >
+                {mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={logout}
+                aria-label="Sign out"
+                className="h-8 w-8"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <AnimatePresence>
+        {drawerOpen && (
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="relative z-10 flex h-full w-72 flex-col border-r border-echo-border bg-echo-bg p-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-echo-border pb-4">
+                <EchoLogo />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close navigation menu"
+                >
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+              <nav className="mt-4 flex-1 space-y-1">
+                <NavLinks items={NAV_ITEMS} onNavigate={() => setDrawerOpen(false)} />
+              </nav>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex min-w-0 flex-1 flex-col md:pl-64">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-echo-border bg-echo-bg/75 px-4 backdrop-blur-xl md:hidden">
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <EchoLogo />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleMode}
+              aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="h-9 w-9"
+            >
+              {mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <Avatar name={user?.name || 'Echo User'} size="sm" />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={logout}
+              aria-label="Sign out"
+              className="h-9 w-9"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </header>
+
+        <main
+          className={cn(
+            'min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8',
+            hasActiveTrack ? 'pb-44 md:pb-32' : 'pb-28 md:pb-10',
+          )}
+        >
+          <div className="mx-auto w-full min-w-0 max-w-6xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="fixed inset-x-0 bottom-0 z-[55] border-t border-echo-border/80 bg-echo-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.4)] md:hidden"
+      >
+        <div className="grid h-16 grid-cols-4 items-center px-2">
+          {MOBILE_PRIMARY_NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.id}
+                to={item.path}
+                end={item.path === '/'}
+                onClick={() => usePlayerStore.getState().setExpanded(false)}
+                className={({ isActive }) =>
+                  cn(
+                    'flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors',
+                    isActive ? 'text-echo-text font-semibold' : 'text-echo-muted hover:text-echo-text',
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon className={cn('h-5 w-5', isActive && 'stroke-[2.25]')} />
+                    <span>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
+        </div>
+      </nav>
+    </div>
+    </PlayerProvider>
+  )
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Echo — Personal Music Streaming",
+  "short_name": "Echo",
+  "description": "Personal music streaming player for local uploads, playlists, and YouTube links.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#7C3AED",
+  "icons": [
+    {
+      "src": "/echo-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

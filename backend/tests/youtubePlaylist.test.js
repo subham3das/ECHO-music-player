@@ -1,0 +1,349 @@
+import assert from 'node:assert/strict'
+import https from 'node:https'
+import { EventEmitter } from 'node:events'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { after, before, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { MongoMemoryServer } from 'mongodb-memory-server'
+import { createApp } from '../src/app.js'
+import { connectDatabase, disconnectDatabase } from '../src/config/database.js'
+import { validateEnv } from '../src/config/env.js'
+import { YoutubeTrack } from '../src/models/YoutubeTrack.js'
+import { saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
+
+async function registerUser(baseUrl, { name, email, password }) {
+  const res = await fetch(`${baseUrl}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  })
+  const body = await res.json()
+  assert.equal(res.status, 201)
+  return body.data
+}
+
+function createFakeHttpsRequest(payload) {
+  return (_url, _options, callback) => {
+    const req = new EventEmitter()
+    req.write = () => {}
+    req.destroy = () => {}
+    req.end = () => {
+      const res = new EventEmitter()
+      res.statusCode = 200
+      callback(res)
+      queueMicrotask(() => {
+        res.emit('data', JSON.stringify(payload))
+        res.emit('end')
+      })
+    }
+    return req
+  }
+}
+
+describe('Echo YouTube Playlist Import & Unified Library', () => {
+  let mongoServer
+  let httpServer
+  let baseUrl
+  let tempUploadsDir
+  let ownerId
+  let ownerToken
+  let otherId
+  let originalHttpsRequest
+
+  before(async () => {
+    originalHttpsRequest = https.request
+    tempUploadsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'echo-yt-pl-uploads-'))
+    process.env.LOCAL_UPLOADS_DIR = tempUploadsDir
+
+    mongoServer = await MongoMemoryServer.create()
+    process.env.MONGODB_URI = mongoServer.getUri()
+    process.env.JWT_SECRET = 'test-echo-yt-playlist-secret'
+    process.env.JWT_EXPIRE = '1h'
+    process.env.NODE_ENV = 'test'
+
+    const env = validateEnv()
+    await connectDatabase(env.mongoUri)
+
+    const app = createApp()
+    await new Promise((resolve) => {
+      httpServer = app.listen(0, () => {
+        const { port } = httpServer.address()
+        baseUrl = `http://127.0.0.1:${port}/api`
+        resolve()
+      })
+    })
+
+    const owner = await registerUser(baseUrl, {
+      name: 'Playlist Importer',
+      email: 'yt-owner@echo.app',
+      password: 'password123',
+    })
+    ownerId = owner.user.id
+    ownerToken = owner.token
+
+    const other = await registerUser(baseUrl, {
+      name: 'Second User',
+      email: 'yt-other@echo.app',
+      password: 'password123',
+    })
+    otherId = other.user.id
+  })
+
+  after(async () => {
+    https.request = originalHttpsRequest
+    await new Promise((resolve) => httpServer.close(resolve))
+    await disconnectDatabase()
+    await mongoServer.stop()
+    await fs.rm(tempUploadsDir, { recursive: true, force: true })
+  })
+
+  it('rejects invalid YouTube URLs on POST /api/youtube', async () => {
+    const res = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ url: 'https://vimeo.com/123456' }),
+    })
+    assert.equal(res.status, 400)
+
+    const missingListRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ url: 'https://www.youtube.com/playlist', mode: 'playlist' }),
+    })
+    assert.equal(missingListRes.status, 400)
+  })
+
+  it('saves single YouTube track via { url } and prevents duplicate single saves', async () => {
+    const firstRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+        title: 'Never Gonna Give You Up',
+        channel: 'Rick Astley',
+        duration: 213,
+      }),
+    })
+    const firstBody = await firstRes.json()
+    assert.equal(firstRes.status, 201)
+    assert.equal(firstBody.data.type, 'single')
+    assert.equal(firstBody.data.duplicate, false)
+    assert.equal(firstBody.data.track.sourceType, 'single')
+    assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
+
+    const dupRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        title: 'Never Gonna Give You Up',
+      }),
+    })
+    const dupBody = await dupRes.json()
+    assert.equal(dupRes.status, 200)
+    assert.equal(dupBody.data.type, 'single')
+    assert.equal(dupBody.data.duplicate, true)
+    assert.equal(dupBody.data.track._id, firstBody.data.track._id)
+  })
+
+  it('imports YouTube playlist via POST /api/youtube and skips duplicates on re-import', async () => {
+    const innertubeFixture = {
+      metadata: {
+        playlistMetadataRenderer: {
+          title: 'Late Night Coding Mix',
+        },
+      },
+      contents: {
+        twoColumnBrowseResultsRenderer: {
+          items: [
+            {
+              lockupViewModel: {
+                contentId: 'dQw4w9WgXcQ', // already saved as single above -> must be skipped
+                metadata: {
+                  lockupMetadataViewModel: {
+                    title: { content: 'Never Gonna Give You Up' },
+                    metadata: {
+                      contentMetadataViewModel: {
+                        metadataRows: [{ metadataParts: [{ text: { content: 'Rick Astley' } }] }],
+                      },
+                    },
+                  },
+                },
+                contentImage: {
+                  thumbnailBadgeViewModel: { text: '3:33' },
+                  thumbnailViewModel: {
+                    image: { sources: [{ url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' }] },
+                  },
+                },
+              },
+            },
+            {
+              lockupViewModel: {
+                contentId: '5qap5aO4i9A',
+                metadata: {
+                  lockupMetadataViewModel: {
+                    title: { content: 'Lofi Hip Hop Radio' },
+                    metadata: {
+                      contentMetadataViewModel: {
+                        metadataRows: [{ metadataParts: [{ text: { content: 'Lofi Girl' } }] }],
+                      },
+                    },
+                  },
+                },
+                contentImage: {
+                  thumbnailBadgeViewModel: { text: '4:15' },
+                  thumbnailViewModel: {
+                    image: { sources: [{ url: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg' }] },
+                  },
+                },
+              },
+            },
+            {
+              lockupViewModel: {
+                contentId: 'jfKfPfyJRdk',
+                metadata: {
+                  lockupMetadataViewModel: {
+                    title: { content: 'Beats to Relax To' },
+                    metadata: {
+                      contentMetadataViewModel: {
+                        metadataRows: [{ metadataParts: [{ text: { content: 'Lofi Girl' } }] }],
+                      },
+                    },
+                  },
+                },
+                contentImage: {
+                  thumbnailBadgeViewModel: { text: '1:02:05' },
+                  thumbnailViewModel: {
+                    image: { sources: [{ url: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg' }] },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    }
+
+    https.request = createFakeHttpsRequest(innertubeFixture)
+
+    const importRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        url: 'https://www.youtube.com/playlist?list=PL_ECHO_TEST_123',
+      }),
+    })
+    const importBody = await importRes.json()
+    assert.equal(importRes.status, 201)
+    assert.equal(importBody.data.type, 'playlist')
+    assert.equal(importBody.data.playlistId, 'PL_ECHO_TEST_123')
+    assert.equal(importBody.data.playlistName, 'Late Night Coding Mix')
+    assert.equal(importBody.data.totalCount, 3)
+    assert.equal(importBody.data.addedCount, 2)
+    assert.equal(importBody.data.skippedCount, 1)
+    assert.equal(importBody.data.tracks.length, 2)
+    assert.equal(importBody.data.tracks[0].sourceType, 'playlist')
+    assert.equal(importBody.data.tracks[0].youtubePlaylistId, 'PL_ECHO_TEST_123')
+    assert.equal(importBody.data.tracks[0].sourcePlaylistName, 'Late Night Coding Mix')
+    assert.equal(importBody.data.tracks[0].duration, 255)
+    assert.equal(importBody.data.tracks[1].duration, 3725)
+
+    // Re-importing the exact same playlist should add 0 new tracks
+    const reimportRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        url: 'https://www.youtube.com/watch?v=5qap5aO4i9A&list=PL_ECHO_TEST_123',
+        mode: 'playlist',
+      }),
+    })
+    const reimportBody = await reimportRes.json()
+    assert.equal(reimportRes.status, 201)
+    assert.equal(reimportBody.data.type, 'playlist')
+    assert.equal(reimportBody.data.addedCount, 0)
+    assert.equal(reimportBody.data.skippedCount, 3)
+    assert.equal(reimportBody.data.tracks.length, 0)
+
+    const ownerCount = await YoutubeTrack.countDocuments({ addedBy: ownerId })
+    assert.equal(ownerCount, 3)
+  })
+
+  it('isolates duplicates per user when importing playlists', async () => {
+    const result = await saveYoutubeTrackForUser({
+      userId: otherId,
+      url: 'https://www.youtube.com/playlist?list=PL_OTHER_USER',
+      playlistFetcher: async (playlistId) => ({
+        playlistId,
+        playlistName: 'Other User Mix',
+        videos: [
+          {
+            youtubeId: '5qap5aO4i9A',
+            youtubeUrl: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
+            title: 'Lofi Hip Hop Radio',
+            channel: 'Lofi Girl',
+            duration: 240,
+            thumbnail: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg',
+          },
+        ],
+      }),
+    })
+
+    assert.equal(result.type, 'playlist')
+    assert.equal(result.addedCount, 1)
+    assert.equal(result.skippedCount, 0)
+  })
+
+  it('includes imported playlist tracks alongside local audio songs in GET /api/library', async () => {
+    const audioBuffer = await fs.readFile(FIXTURE_WAV_PATH)
+    const form = new FormData()
+    form.append('title', 'Local Ambient Track')
+    form.append('artist', 'Echo Studio')
+    form.append('audio', new Blob([audioBuffer], { type: 'audio/wav' }), 'ambient.wav')
+
+    const uploadRes = await fetch(`${baseUrl}/songs/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      body: form,
+    })
+    assert.equal(uploadRes.status, 201)
+
+    const libRes = await fetch(`${baseUrl}/library`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const libBody = await libRes.json()
+    assert.equal(libRes.status, 200)
+    assert.equal(libBody.data.tracks.length, 4)
+
+    const types = new Set(libBody.data.tracks.map((t) => t.type))
+    assert.equal(types.has('audio'), true)
+    assert.equal(types.has('youtube'), true)
+
+    const playlistTrack = libBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
+    assert.ok(playlistTrack)
+    assert.equal(playlistTrack.sourceType, 'playlist')
+    assert.equal(playlistTrack.sourcePlaylistName, 'Late Night Coding Mix')
+  })
+})

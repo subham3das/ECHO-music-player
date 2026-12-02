@@ -1,0 +1,25 @@
+import { api } from './api.js'
+
+export async function getYoutubeTracks() {
+  const response = await api.get('/youtube')
+  return response.data.data.tracks
+}
+
+export async function saveYoutubeTrack(payload) {
+  const body = {
+    url: (payload.url || payload.youtubeUrl || '').trim(),
+    ...(payload.mode ? { mode: payload.mode } : {}),
+    ...(payload.title ? { title: payload.title } : {}),
+    ...(payload.channel ? { channel: payload.channel } : {}),
+    ...(payload.duration !== undefined ? { duration: payload.duration } : {}),
+    ...(payload.thumbnail ? { thumbnail: payload.thumbnail } : {}),
+  }
+
+  const response = await api.post('/youtube', body, { timeout: 30000 })
+  return response.data.data
+}
+
+export async function deleteYoutubeTrack(id) {
+  const response = await api.delete(`/youtube/${id}`)
+  return response.data.data
+}

@@ -1,0 +1,165 @@
+import path from 'node:path'
+import {
+  createUploadedSong,
+  deleteUserSong,
+  getSongCoverData,
+  getSongForUser,
+  getSongStreamData,
+  listUserSongs,
+  updateSongForUser,
+} from '../services/songService.js'
+import { createFileStream } from '../services/storageService.js'
+import { sendResponse } from '../utils/apiResponse.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
+
+const COVER_MIME_BY_EXT = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+}
+
+function parseByteRange(rangeHeader, fileSize) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+  if (!match) return null
+
+  const [, rawStart, rawEnd] = match
+  let start = rawStart ? Number.parseInt(rawStart, 10) : 0
+  let end = rawEnd ? Number.parseInt(rawEnd, 10) : fileSize - 1
+
+  if (!rawStart && rawEnd) {
+    const suffixLength = Number.parseInt(rawEnd, 10)
+    start = Math.max(0, fileSize - suffixLength)
+    end = fileSize - 1
+  }
+
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start < 0 || end >= fileSize) {
+    return null
+  }
+
+  return { start, end }
+}
+
+function getBaseUrl(req) {
+  const host = req.get('host')
+  return host ? `${req.protocol}://${host}` : ''
+}
+
+export const uploadSong = asyncHandler(async (req, res) => {
+  const audioFile = req.files?.audio?.[0] || req.file
+  const coverFile = req.files?.coverImage?.[0]
+
+  const song = await createUploadedSong({
+    file: audioFile,
+    coverFile,
+    userId: req.user._id,
+    metadataOverrides: req.body,
+    publicBaseUrl: getBaseUrl(req),
+  })
+
+  return sendResponse(res, {
+    statusCode: 201,
+    message: 'Song uploaded successfully',
+    data: { song },
+  })
+})
+
+export const updateSong = asyncHandler(async (req, res) => {
+  const song = await updateSongForUser({
+    songId: req.params.id,
+    userId: req.user._id,
+    updates: req.body || {},
+    coverFile: req.file,
+    removeCover: req.body?.removeCover,
+    publicBaseUrl: getBaseUrl(req),
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Song updated successfully',
+    data: { song },
+  })
+})
+
+export const getSongCover = asyncHandler(async (req, res) => {
+  const { filePath, size } = await getSongCoverData(req.params.file)
+  const ext = path.extname(req.params.file || '').toLowerCase()
+  const contentType = COVER_MIME_BY_EXT[ext] || 'image/jpeg'
+
+  res.writeHead(200, {
+    'Content-Length': size,
+    'Content-Type': contentType,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  })
+
+  createFileStream(filePath).pipe(res)
+})
+
+export const getSongs = asyncHandler(async (req, res) => {
+  const result = await listUserSongs({
+    userId: req.user._id,
+    search: req.query.search,
+    artist: req.query.artist,
+    page: req.query.page,
+    limit: req.query.limit,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Songs fetched successfully',
+    data: result,
+  })
+})
+
+export const getSongById = asyncHandler(async (req, res) => {
+  const song = await getSongForUser(req.params.id, req.user._id)
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Song fetched successfully',
+    data: { song },
+  })
+})
+
+export const streamSong = asyncHandler(async (req, res) => {
+  const { song, filePath, size } = await getSongStreamData(req.params.id, req.user._id)
+  const contentType = song.mimeType || 'audio/mpeg'
+  const rangeHeader = req.headers.range
+
+  if (rangeHeader) {
+    const range = parseByteRange(rangeHeader, size)
+    if (!range) {
+      res.status(416).set('Content-Range', `bytes */${size}`).end()
+      return
+    }
+
+    const { start, end } = range
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1,
+      'Content-Type': contentType,
+    })
+
+    createFileStream(filePath, { start, end }).pipe(res)
+    return
+  }
+
+  res.writeHead(200, {
+    'Content-Length': size,
+    'Accept-Ranges': 'bytes',
+    'Content-Type': contentType,
+  })
+
+  createFileStream(filePath).pipe(res)
+})
+
+export const deleteSong = asyncHandler(async (req, res) => {
+  const result = await deleteUserSong(req.params.id, req.user._id)
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Song deleted successfully',
+    data: result,
+  })
+})
