@@ -73,11 +73,16 @@ const songSchema = new mongoose.Schema(
       trim: true,
       maxlength: [200, 'Playlist name cannot exceed 200 characters'],
     },
+    audioKey: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     audioFile: {
       type: String,
       required: [
         function requireAudioForUpload() {
-          return this.sourceType !== 'youtube'
+          return this.sourceType !== 'youtube' && !this.audioKey
         },
         'Audio file reference is required',
       ],

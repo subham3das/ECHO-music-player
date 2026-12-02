@@ -188,11 +188,39 @@ export const getStreamToken = asyncHandler(async (req, res) => {
 })
 
 export const streamSong = asyncHandler(async (req, res) => {
-  const { song, filePath, size } = await getSongStreamData(req.params.id, req.user._id)
-
-  const contentType = song.mimeType || 'audio/mpeg'
   const rangeHeader = req.headers.range
+  const streamData = await getSongStreamData(req.params.id, req.user._id, rangeHeader)
+  const { song } = streamData
+  const contentType = song.mimeType || streamData.contentType || 'audio/mpeg'
 
+  if (streamData.storage === 'b2') {
+    const headers = {
+      'Accept-Ranges': 'bytes',
+      'Content-Type': contentType,
+    }
+    if (typeof streamData.contentLength === 'number') {
+      headers['Content-Length'] = streamData.contentLength
+    }
+    if (streamData.contentRange) {
+      headers['Content-Range'] = streamData.contentRange
+    }
+
+    res.writeHead(streamData.statusCode, headers)
+    res.on('close', () => {
+      streamData.stream?.destroy?.()
+    })
+    streamData.stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(502).end()
+      } else {
+        res.end()
+      }
+    })
+    streamData.stream.pipe(res)
+    return
+  }
+
+  const { filePath, size } = streamData
   if (rangeHeader) {
     const range = parseByteRange(rangeHeader, size)
     if (!range) {

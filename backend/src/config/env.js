@@ -32,6 +32,10 @@ export function validateEnv(source = process.env) {
     jwtExpire: source.JWT_EXPIRE?.trim() || '7d',
     clientUrl: source.CLIENT_URL?.trim() || 'http://localhost:5173',
     logLevel: source.LOG_LEVEL?.trim() || 'info',
+    b2Endpoint: source.B2_ENDPOINT?.trim() || '',
+    b2BucketName: source.B2_BUCKET_NAME?.trim() || '',
+    b2KeyId: source.B2_KEY_ID?.trim() || '',
+    b2ApplicationKey: source.B2_APPLICATION_KEY?.trim() || '',
   }
 }
 
@@ -44,5 +48,9 @@ export function getEnv() {
     jwtExpire: process.env.JWT_EXPIRE?.trim() || '7d',
     clientUrl: process.env.CLIENT_URL?.trim() || 'http://localhost:5173',
     logLevel: process.env.LOG_LEVEL?.trim() || 'info',
+    b2Endpoint: process.env.B2_ENDPOINT?.trim() || '',
+    b2BucketName: process.env.B2_BUCKET_NAME?.trim() || '',
+    b2KeyId: process.env.B2_KEY_ID?.trim() || '',
+    b2ApplicationKey: process.env.B2_APPLICATION_KEY?.trim() || '',
   }
 }

@@ -101,7 +101,8 @@ describe('Echo Cover Artwork Upload, Edit & Local Disk Storage', () => {
     })
     const defaultBody = await defaultRes.json()
     assert.equal(defaultRes.status, 201)
-    assert.ok(defaultBody.data.song.audioFile.startsWith('uploads/audio/'))
+    assert.match(defaultBody.data.song.audioKey, /^songs\/[a-f0-9]+\/[0-9a-f-]+\.wav$/i)
+    assert.equal(defaultBody.data.song.audioFile, '')
     assert.ok(defaultBody.data.song.coverImage.startsWith('data:image/svg+xml;base64,'))
 
     // Reject invalid cover format

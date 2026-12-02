@@ -8,9 +8,10 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test --test-concurrency=1 tests/auth.test.js tests/song.test.js tests/library.test.js tests/youtubePlaylist.test.js tests/metadata.test.js tests/coverArtwork.test.js"
+    "test": "node --test --test-concurrency=1 tests/auth.test.js tests/b2Storage.test.js tests/song.test.js tests/library.test.js tests/youtubePlaylist.test.js tests/metadata.test.js tests/coverArtwork.test.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

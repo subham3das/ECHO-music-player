@@ -128,9 +128,48 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(body.data.song.album, 'Unknown Album')
     assert.equal(body.data.song.duration, 1)
     assert.equal(body.data.song.fileSize, wavBuffer.length)
-    assert.ok(body.data.song.audioFile.endsWith('.wav'))
+    assert.match(body.data.song.audioKey, /^songs\/[a-f0-9]+\/[0-9a-f-]+\.wav$/i)
+    assert.equal(body.data.song.audioFile, '')
 
     uploadedSongId = body.data.song._id
+  })
+
+  it('keeps legacy local audioFile songs streamable alongside B2 audioKey songs', async () => {
+    const legacyDir = path.join(tempUploadsDir, 'audio')
+    await fs.mkdir(legacyDir, { recursive: true })
+    const legacyFileName = 'legacy-test.wav'
+    await fs.writeFile(path.join(legacyDir, legacyFileName), wavBuffer)
+
+    const meRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const meBody = await meRes.json()
+    const legacySong = await Song.create({
+      title: 'Legacy Local Track',
+      artist: 'Legacy Artist',
+      audioFile: `uploads/audio/${legacyFileName}`,
+      audioKey: '',
+      duration: 1,
+      fileSize: wavBuffer.length,
+      mimeType: 'audio/wav',
+      uploadedBy: meBody.data.user.id,
+      visibility: 'global',
+      sourceType: 'upload',
+    })
+
+    const fullRes = await fetch(`${baseUrl}/songs/${legacySong._id}/stream`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    assert.equal(fullRes.status, 200)
+    assert.equal((await fullRes.arrayBuffer()).byteLength, wavBuffer.length)
+
+    const rangeRes = await fetch(`${baseUrl}/songs/${legacySong._id}/stream`, {
+      headers: { Authorization: `Bearer ${ownerToken}`, Range: 'bytes=0-15' },
+    })
+    assert.equal(rangeRes.status, 206)
+    assert.equal(rangeRes.headers.get('content-range'), `bytes 0-15/${wavBuffer.length}`)
+
+    await legacySong.deleteOne()
   })
 
   it('lists owner songs with search, artist filter, and pagination', async () => {

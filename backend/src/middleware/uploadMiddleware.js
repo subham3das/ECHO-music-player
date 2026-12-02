@@ -97,8 +97,10 @@ export function validateCoverSize(coverFile) {
   }
 }
 
+const memoryStorage = multer.memoryStorage()
+
 export const uploadAudio = multer({
-  storage: localDiskStorage,
+  storage: memoryStorage,
   limits: {
     fileSize: MAX_AUDIO_SIZE_BYTES,
     files: 2,

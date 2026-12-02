@@ -80,6 +80,7 @@ export function serializeSong(songDoc, { addedByCount, inLibrary } = {}) {
     year: song.year ?? null,
     thumbnail: song.thumbnail || artwork,
     coverImage: artwork,
+    audioKey: song.audioKey || '',
     audioFile: song.audioFile || '',
     duration: song.duration || 0,
     fileSize: song.fileSize || 0,

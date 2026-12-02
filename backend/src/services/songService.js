@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import mongoose from 'mongoose'
 import { validateCoverSize } from '../middleware/uploadMiddleware.js'
 import { Favorite } from '../models/Favorite.js'
@@ -12,6 +13,12 @@ import {
   isSongUploader,
   serializeSong,
 } from '../utils/songPresenter.js'
+import {
+  buildAudioKey,
+  deleteFile as deleteB2File,
+  getFileStream as getB2FileStream,
+  uploadFile as uploadB2File,
+} from './b2Storage.js'
 import { recordListeningEvent } from './listeningHistoryService.js'
 import {
   extractAudioMetadata,
@@ -24,7 +31,6 @@ import {
   getCoverFilePath,
   getFilePath,
   uploadCoverArtwork,
-  uploadFile,
 } from './storageService.js'
 
 function escapeRegex(value) {
@@ -108,12 +114,11 @@ export async function createUploadedSong({
       throw new ApiError(409, 'This song already exists in your uploads', 'DUPLICATE_SONG')
     }
 
-    const stored = await uploadFile({
-      buffer: file.buffer,
-      filePath: file.path,
-      filename: file.filename,
-      originalname: file.originalname,
-    })
+    const audioBuffer = file.buffer || (file.path ? await fs.readFile(file.path) : null)
+    const audioMimeType = file.mimetype || 'audio/mpeg'
+    const audioKey = buildAudioKey(userId, file.originalname)
+
+    const stored = await uploadB2File(audioBuffer, audioKey, audioMimeType)
 
     let uploadedCoverPath = ''
     if (coverFile) {
@@ -127,7 +132,7 @@ export async function createUploadedSong({
         })
         uploadedCoverPath = storedCover.url
       } catch (error) {
-        await deleteFile(stored.key).catch(() => {})
+        await deleteB2File(stored.key).catch(() => {})
         throw error
       }
     }
@@ -140,10 +145,11 @@ export async function createUploadedSong({
         genre: finalMeta.genre || '',
         year: finalMeta.year ?? null,
         coverImage: uploadedCoverPath || finalMeta.coverImage,
-        audioFile: stored.key,
+        audioKey: stored.key,
+        audioFile: '',
         duration: finalMeta.duration,
         fileSize: stored.size,
-        mimeType: file.mimetype || 'audio/mpeg',
+        mimeType: audioMimeType,
         uploadedBy: userId,
         visibility: 'global',
         sourceType: 'upload',
@@ -154,7 +160,7 @@ export async function createUploadedSong({
 
       return serializeSong(song, { addedByCount: 1, inLibrary: true })
     } catch (error) {
-      await deleteFile(stored.key).catch(() => {})
+      await deleteB2File(stored.key).catch(() => {})
       if (uploadedCoverPath) {
         await deleteCoverArtwork(uploadedCoverPath).catch(() => {})
       }
@@ -562,17 +568,27 @@ export async function getTopUploadersLeaderboard(limit = 50) {
   }))
 }
 
-export async function getSongStreamData(songId, userId) {
+export async function getSongStreamData(songId, userId, rangeHeader) {
   const song = await getSongForUser(songId, userId)
-  if (!song.audioFile && song.sourceType === 'youtube') {
+  if (!song.audioKey && !song.audioFile && song.sourceType === 'youtube') {
     throw new ApiError(
       400,
       'YouTube tracks play inside the app using the YouTube player',
       'YOUTUBE_IN_APP_ONLY',
     )
   }
+
+  if (song.audioKey) {
+    const b2Stream = await getB2FileStream(song.audioKey, rangeHeader)
+    return {
+      storage: 'b2',
+      song,
+      ...b2Stream,
+    }
+  }
+
   const { filePath, size } = await getFilePath(song.audioFile)
-  return { song, filePath, size }
+  return { storage: 'local', song, filePath, size }
 }
 
 export async function getSongCoverData(filename) {
@@ -581,6 +597,9 @@ export async function getSongCoverData(filename) {
 
 export async function deleteUserSong(songId, userId) {
   const song = await getSongForUser(songId, userId, { requireOwner: true })
+  if (song.audioKey) {
+    await deleteB2File(song.audioKey)
+  }
   if (song.audioFile) {
     await deleteFile(song.audioFile).catch(() => {})
   }
