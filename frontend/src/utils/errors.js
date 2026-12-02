@@ -11,12 +11,24 @@ export function classifyError(error) {
 
 export function normalizeApiError(error) {
   if (axios.isAxiosError(error)) {
+    const requestUrl = error.config?.url || ''
+
     if (!error.response) {
+      const isTimeout =
+        error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')
+      console.error(
+        isTimeout ? '[Echo API Timeout]' : '[Echo API Network Failure]',
+        {
+          url: requestUrl,
+          code: error.code || 'ERR_NETWORK',
+          message: error.message,
+        },
+      )
       return {
         type: 'network',
-        message: 'Unable to reach server. Check your connection and try again.',
+        message: 'Backend unavailable. Please check your internet connection.',
         status: null,
-        code: error.code || 'NETWORK_ERROR',
+        code: isTimeout ? 'TIMEOUT' : error.code || 'NETWORK_ERROR',
         details: [],
       }
     }
@@ -24,10 +36,21 @@ export function normalizeApiError(error) {
     const status = error.response.status
     const data = error.response.data
     const details = Array.isArray(data?.details) ? data.details : []
+
+    if (status === 401 || status >= 500) {
+      console.error(`[Echo API HTTP ${status}]`, {
+        url: requestUrl,
+        code: data?.code || 'API_ERROR',
+        message: data?.message || error.message,
+      })
+    }
+
     const fallbackMessage =
       status === 401
         ? 'Your session has expired. Please sign in again.'
-        : 'Request failed. Please try again.'
+        : status >= 500
+          ? 'Backend unavailable. Please try again shortly.'
+          : 'Request failed. Please try again.'
 
     return {
       type: classifyError({ status }),

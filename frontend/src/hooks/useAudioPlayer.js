@@ -237,9 +237,13 @@ export function useAudioPlayer() {
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: true, error: null })
 
       const token = getStoredToken() || useAuthStore.getState().token || ''
+      const streamEndpoint = getStreamUrl(trackId)
       ;(async () => {
         try {
-          const response = await fetch(getStreamUrl(trackId), {
+          if (!streamEndpoint) {
+            throw new Error('Backend unavailable. Please check your internet connection.')
+          }
+          const response = await fetch(streamEndpoint, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
             signal: controller.signal,
           })

@@ -1,4 +1,4 @@
-import { API_URL } from '../services/api.js'
+import API_URL, { ensureHttpsMediaUrl } from '../config/api.js'
 
 export function resolveArtworkUrl(trackOrUrl) {
   const raw =
@@ -6,8 +6,9 @@ export function resolveArtworkUrl(trackOrUrl) {
       ? trackOrUrl
       : trackOrUrl?.coverImage || trackOrUrl?.thumbnail || ''
   if (!raw) return ''
-  if (/^(https?:|data:|blob:)/i.test(raw)) return raw
+  if (/^(https?:|data:|blob:)/i.test(raw)) return ensureHttpsMediaUrl(raw)
+  if (!API_URL) return ''
   const originRoot = API_URL.replace(/\/api\/?$/, '')
   const normalizedPath = raw.replace(/^\/+/, '')
-  return `${originRoot}/${normalizedPath}`
+  return ensureHttpsMediaUrl(`${originRoot}/${normalizedPath}`)
 }

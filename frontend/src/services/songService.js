@@ -1,13 +1,15 @@
+import API_URL, { ensureHttpsMediaUrl } from '../config/api.js'
 import { getEchoMediaPlugin } from '../utils/nativeBridge.js'
-import { API_URL, api, getStoredToken } from './api.js'
+import { api, getStoredToken } from './api.js'
 
 export function getStreamUrl(songId) {
-  return `${API_URL}/songs/${songId}/stream`
+  if (!API_URL) return ''
+  return ensureHttpsMediaUrl(`${API_URL}/songs/${songId}/stream`)
 }
 
 export async function getAuthenticatedStreamUrl(songId) {
   const response = await api.get(`/songs/${songId}/stream-token`)
-  return response.data?.data?.streamUrl || response.data?.streamUrl
+  return ensureHttpsMediaUrl(response.data?.data?.streamUrl || response.data?.streamUrl || '')
 }
 
 export async function getSongs(params = {}) {
@@ -97,7 +99,7 @@ export async function uploadSongNative(payload, onUploadProgress) {
   try {
     const result = await plugin.uploadAudioNative({
       fileUri: payload.fileUri,
-      uploadUrl: `${API_URL}/songs/upload`,
+      uploadUrl: ensureHttpsMediaUrl(`${API_URL}/songs/upload`),
       authToken: getStoredToken() || '',
       fileName: payload.fileName || 'track.mp3',
       mimeType: payload.mimeType || 'audio/mpeg',
