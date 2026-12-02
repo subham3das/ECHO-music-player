@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isExternalTrack } from '../utils/trackSource.js'
 import { useSettingsStore } from './settingsStore.js'
 
 const REPEAT_MODES = ['off', 'all', 'one']
@@ -9,11 +10,7 @@ function clamp(value, min, max) {
 
 export function normalizePlayerTrack(track) {
   if (!track) return null
-  const isYoutubeSource =
-    track.sourceType === 'youtube' ||
-    track.type === 'youtube' ||
-    track.trackType === 'youtube' ||
-    Boolean(track.youtubeId)
+  const isYoutubeSource = isExternalTrack(track)
   const id = track.id || track._id
 
   return {
@@ -21,7 +18,7 @@ export function normalizePlayerTrack(track) {
     id,
     _id: track._id || id,
     type: isYoutubeSource ? 'youtube' : 'audio',
-    sourceType: isYoutubeSource ? 'youtube' : 'uploaded',
+    sourceType: isYoutubeSource ? 'external' : 'uploaded',
     title: track.title || 'Untitled Track',
     artist: track.artist || track.channel || 'Unknown Artist',
     thumbnail: track.thumbnail || track.coverImage || '',

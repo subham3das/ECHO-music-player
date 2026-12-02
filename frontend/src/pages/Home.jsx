@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, Compass, Disc3, Flame, History, Sparkles, Upload } from 'lucide-react'
+import { ArrowRight, Compass, Disc3, Flame, History, Sparkles, Upload, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
 import { EditSongModal } from '../components/song/EditSongModal'
 import { TrackCard } from '../components/song/TrackCard'
-import { Button, Card, ErrorMessage, PageHeader, Skeleton } from '../components/ui'
+import { Avatar, Button, Card, ErrorMessage, PageHeader, Skeleton } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
@@ -37,6 +37,9 @@ export function Home() {
   const toast = useToast()
   const [feed, setFeed] = useState({
     recentlyPlayed: [],
+    trending: [],
+    newUploads: [],
+    earlyContributors: [],
     recommended: [],
     library: [],
     popular: [],
@@ -51,6 +54,9 @@ export function Home() {
       const data = await songService.getHomeFeed()
       setFeed({
         recentlyPlayed: data?.recentlyPlayed || [],
+        trending: data?.trending || data?.popular || [],
+        newUploads: data?.newUploads || [],
+        earlyContributors: data?.earlyContributors || [],
         recommended: data?.recommended || [],
         library: data?.library || [],
         popular: data?.popular || [],
@@ -71,6 +77,9 @@ export function Home() {
         if (!active) return
         setFeed({
           recentlyPlayed: data?.recentlyPlayed || [],
+          trending: data?.trending || data?.popular || [],
+          newUploads: data?.newUploads || [],
+          earlyContributors: data?.earlyContributors || [],
           recommended: data?.recommended || [],
           library: data?.library || [],
           popular: data?.popular || [],
@@ -155,9 +164,11 @@ export function Home() {
   const userLibrary = libraryTracks.length > 0 ? libraryTracks.slice(0, 6) : feed.library
   const isAllEmpty =
     feed.recentlyPlayed.length === 0 &&
+    feed.trending.length === 0 &&
+    feed.newUploads.length === 0 &&
+    feed.earlyContributors.length === 0 &&
     feed.recommended.length === 0 &&
-    userLibrary.length === 0 &&
-    feed.popular.length === 0
+    userLibrary.length === 0
 
   return (
     <section className="min-w-0 space-y-10">
@@ -186,10 +197,10 @@ export function Home() {
       >
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-echo-text">
-            Be one of the first Echo music contributors 🎵
+            Help build Echo&apos;s community music library 🎵
           </h2>
           <p className="text-xs text-echo-muted sm:text-sm">
-            Upload songs, build the community library, and get recognized as an early Echo uploader.
+            Upload songs with correct artist details and become an early Echo contributor.
           </p>
         </div>
         <Link to={ROUTES.UPLOAD} className="shrink-0">
@@ -262,6 +273,122 @@ export function Home() {
             </div>
           )}
 
+          {feed.trending.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Flame className="h-4 w-4 text-echo-highlight" />
+                  <h2 className="text-lg font-semibold text-echo-text">Trending on Echo</h2>
+                </div>
+                <Link
+                  to={ROUTES.BROWSE}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-echo-secondary hover:underline"
+                >
+                  Browse Songs <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {feed.trending.slice(0, 4).map((track) => {
+                  const id = track.id || track._id
+                  return (
+                    <TrackCard
+                      key={`trend-${id}`}
+                      track={track}
+                      isSelected={(currentTrack?.id || currentTrack?._id) === id}
+                      isPlaying={isPlaying}
+                      inLibrary={libraryIdSet.has(id) || Boolean(track.inLibrary)}
+                      onPlay={(item) => handlePlay(item, feed.trending)}
+                      onAddToQueue={handleAddToQueue}
+                      onPlayNext={handlePlayNext}
+                      onAddToLibrary={handleAddToLibrary}
+                      onRemoveFromLibrary={handleRemoveFromLibrary}
+                      onEdit={setSongToEdit}
+                      onAddToPlaylist={setTrackForPlaylist}
+                      onDelete={handleDelete}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {feed.newUploads.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Upload className="h-4 w-4 text-echo-secondary" />
+                  <h2 className="text-lg font-semibold text-echo-text">New Community Uploads</h2>
+                </div>
+                <Link
+                  to={ROUTES.BROWSE}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-echo-secondary hover:underline"
+                >
+                  View all <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {feed.newUploads.slice(0, 4).map((track) => {
+                  const id = track.id || track._id
+                  return (
+                    <TrackCard
+                      key={`new-${id}`}
+                      track={track}
+                      isSelected={(currentTrack?.id || currentTrack?._id) === id}
+                      isPlaying={isPlaying}
+                      inLibrary={libraryIdSet.has(id) || Boolean(track.inLibrary)}
+                      onPlay={(item) => handlePlay(item, feed.newUploads)}
+                      onAddToQueue={handleAddToQueue}
+                      onPlayNext={handlePlayNext}
+                      onAddToLibrary={handleAddToLibrary}
+                      onRemoveFromLibrary={handleRemoveFromLibrary}
+                      onEdit={setSongToEdit}
+                      onAddToPlaylist={setTrackForPlaylist}
+                      onDelete={handleDelete}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {feed.earlyContributors.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-echo-primary" />
+                <h2 className="text-lg font-semibold text-echo-text">Early Contributors</h2>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {feed.earlyContributors.slice(0, 6).map((person) => {
+                  const primaryBadge = person.badges?.[0]
+                  const songsCount = person.approvedUploads ?? person.songsUploaded ?? 0
+                  return (
+                    <Link
+                      key={`contrib-${person.userId}`}
+                      to={`${ROUTES.UPLOADERS}/${person.userId}`}
+                      className="block"
+                    >
+                      <Card
+                        variant="glass"
+                        className="flex items-center gap-3 p-3.5 transition-colors hover:border-echo-text/20"
+                      >
+                        <Avatar name={person.name} src={person.avatar} size="md" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-echo-text">
+                            {person.name}
+                          </p>
+                          <p className="truncate text-xs text-echo-muted">
+                            {songsCount} {songsCount === 1 ? 'song' : 'songs'} uploaded
+                            {primaryBadge ? ` · ${primaryBadge.icon} ${primaryBadge.label}` : ''}
+                          </p>
+                        </div>
+                      </Card>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {feed.recommended.length > 0 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -299,81 +426,6 @@ export function Home() {
                         onDelete={handleDelete}
                       />
                     </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {userLibrary.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-echo-text">Your Library</h2>
-                <Link
-                  to={ROUTES.LIBRARY}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-echo-secondary hover:underline"
-                >
-                  Open library <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="space-y-2.5">
-                {userLibrary.slice(0, 5).map((track) => {
-                  const id = track.id || track._id
-                  return (
-                    <TrackCard
-                      key={`lib-${id}`}
-                      track={track}
-                      viewMode="list"
-                      isSelected={(currentTrack?.id || currentTrack?._id) === id}
-                      isPlaying={isPlaying}
-                      inLibrary
-                      onPlay={(item) => handlePlay(item, userLibrary)}
-                      onAddToQueue={handleAddToQueue}
-                      onPlayNext={handlePlayNext}
-                      onRemoveFromLibrary={handleRemoveFromLibrary}
-                      onEdit={setSongToEdit}
-                      onAddToPlaylist={setTrackForPlaylist}
-                      onDelete={handleDelete}
-                    />
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {feed.popular.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Flame className="h-4 w-4 text-echo-highlight" />
-                  <h2 className="text-lg font-semibold text-echo-text">Popular Songs</h2>
-                </div>
-                <Link
-                  to={ROUTES.BROWSE}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-echo-secondary hover:underline"
-                >
-                  View all <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {feed.popular.slice(0, 4).map((track) => {
-                  const id = track.id || track._id
-                  return (
-                    <TrackCard
-                      key={`pop-${id}`}
-                      track={track}
-                      isSelected={(currentTrack?.id || currentTrack?._id) === id}
-                      isPlaying={isPlaying}
-                      inLibrary={libraryIdSet.has(id) || Boolean(track.inLibrary)}
-                      onPlay={(item) => handlePlay(item, feed.popular)}
-                      onAddToQueue={handleAddToQueue}
-                      onPlayNext={handlePlayNext}
-                      onAddToLibrary={handleAddToLibrary}
-                      onRemoveFromLibrary={handleRemoveFromLibrary}
-                      onEdit={setSongToEdit}
-                      onAddToPlaylist={setTrackForPlaylist}
-                      onDelete={handleDelete}
-                    />
                   )
                 })}
               </div>

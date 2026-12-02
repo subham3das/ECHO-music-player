@@ -93,7 +93,11 @@ export function TrackCard({
 
   const trackId = track.id || track._id
   const isYoutube =
-    track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
+    track.sourceType === 'external' ||
+    track.sourceType === 'youtube' ||
+    track.type === 'youtube' ||
+    Boolean(track.youtubeId) ||
+    Boolean(track.externalUrl)
   const artwork = resolveArtworkUrl(track.thumbnail || track.coverImage || '')
   const uploaderId = !isYoutube
     ? track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy

@@ -255,7 +255,7 @@ export function Upload() {
     <section className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="Upload Music"
-        description="Help build Echo's free music community. Upload songs with correct artist and singer details."
+        description="Help build Echo's community music library. Upload songs with correct artist details and become an early Echo contributor."
         actions={
           <Link to={ROUTES.LIBRARY}>
             <Button variant="outline">Back to Library</Button>
@@ -470,7 +470,7 @@ export function Upload() {
                   value={artist}
                   onChange={(e) => setArtist(e.target.value)}
                   placeholder="e.g. Arijit Singh"
-                  hint={`Credited separately from uploader (${user?.name || 'you'})`}
+                  hint={`Credited separately from contributor (${user?.name || 'you'})`}
                   disabled={isUploading}
                 />
                 <Input
@@ -480,6 +480,17 @@ export function Upload() {
                   placeholder="Auto from tags"
                   disabled={isUploading}
                 />
+              </div>
+
+              <div className="rounded-xl border border-echo-border/80 bg-echo-surface/60 px-3.5 py-2.5 text-xs text-echo-muted">
+                <span className="font-semibold text-echo-text">Metadata Quality Check: </span>
+                {title.trim().length >= 2 &&
+                artist.trim().length >= 2 &&
+                !['unknown', 'unknown artist', 'various', 'various artists', 'n/a', 'none'].includes(
+                  artist.trim().toLowerCase(),
+                )
+                  ? 'Ready for Global Library listing upon upload.'
+                  : 'Include a real artist name so this track qualifies for Echo Global Library (incomplete tracks save privately until updated).'}
               </div>
 
               {isUploading && (
@@ -522,6 +533,11 @@ export function Upload() {
                 {uploadedSong.artist} · {formatFileSize(uploadedSong.fileSize)} · Uploaded to Echo by{' '}
                 {uploadedSong.uploadedBy?.name || user?.name || 'you'}
               </p>
+              {uploadedSong.visibility === 'private' && (
+                <p className="mt-0.5 text-[11px] text-echo-highlight">
+                  Saved to your Library only — add real artist details in Song Details to publish globally.
+                </p>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">

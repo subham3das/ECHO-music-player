@@ -36,8 +36,8 @@ export function Leaderboard() {
   return (
     <section className="mx-auto max-w-3xl min-w-0 space-y-6">
       <PageHeader
-        title="Top Uploaders"
-        description="Community contributors ranked by songs uploaded to Echo — never confused with original song artists."
+        title="Top Contributors"
+        description="Community uploaders ranked by Contributor Score (approved songs, metadata quality, listener saves, and plays) — never confused with original artists."
         actions={
           <Link to={ROUTES.UPLOAD}>
             <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
@@ -56,9 +56,9 @@ export function Leaderboard() {
       ) : uploaders.length === 0 ? (
         <Card variant="glass" className="flex flex-col items-center justify-center py-14 text-center">
           <Trophy className="h-10 w-10 text-echo-muted" />
-          <h2 className="mt-4 text-lg font-semibold text-echo-text">No uploads yet</h2>
+          <h2 className="mt-4 text-lg font-semibold text-echo-text">No contributors yet</h2>
           <p className="mt-1 max-w-sm text-sm text-echo-muted">
-            Upload audio tracks to Echo to appear on the Top Uploaders leaderboard.
+            Upload audio tracks with complete artist metadata to earn your Contributor Score and appear on Top Contributors.
           </p>
         </Card>
       ) : (
@@ -66,6 +66,9 @@ export function Leaderboard() {
           {uploaders.map((entry) => {
             const isSelf = user?.id && entry.userId === user.id
             const badges = Array.isArray(entry.badges) ? entry.badges : []
+            const approvedCount = entry.approvedUploads ?? entry.songsUploaded ?? 0
+            const savesCount = entry.songsSaved ?? entry.communityAdds ?? 0
+            const score = entry.contributorScore ?? approvedCount * 20
             return (
               <Link key={entry.userId} to={`${ROUTES.UPLOADERS}/${entry.userId}`} className="block">
                 <Card
@@ -97,9 +100,9 @@ export function Leaderboard() {
                         )}
                       </p>
                       <p className="text-xs text-echo-muted">
-                        {entry.songsUploaded}{' '}
-                        {entry.songsUploaded === 1 ? 'song uploaded' : 'songs uploaded'}
-                        {entry.communityAdds > 0 ? ` · ${entry.communityAdds} listener adds` : ''}
+                        {approvedCount} {approvedCount === 1 ? 'song' : 'songs'} · {savesCount}{' '}
+                        {savesCount === 1 ? 'save' : 'saves'}
+                        {entry.totalPlays > 0 ? ` · ${entry.totalPlays} plays` : ''}
                       </p>
                       {badges.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -118,10 +121,10 @@ export function Leaderboard() {
                   </div>
 
                   <div className="shrink-0 text-right">
-                    <p className="text-sm font-semibold tabular-nums text-echo-text">
-                      {entry.songsUploaded}
+                    <p className="text-sm font-semibold tabular-nums text-echo-primary">
+                      {score}
                     </p>
-                    <p className="text-[11px] text-echo-muted">uploads</p>
+                    <p className="text-[11px] text-echo-muted">score</p>
                   </div>
                 </Card>
               </Link>

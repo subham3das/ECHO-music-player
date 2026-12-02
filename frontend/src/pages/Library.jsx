@@ -121,7 +121,12 @@ function LibraryTrackRow({
   }, [menuOpen])
 
   const rowNumber = String(index + 1).padStart(2, '0')
-  const isYoutube = track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
+  const isYoutube =
+    track.sourceType === 'external' ||
+    track.sourceType === 'youtube' ||
+    track.type === 'youtube' ||
+    Boolean(track.youtubeId) ||
+    Boolean(track.externalUrl)
   const durationLabel = track.duration > 0 ? formatDuration(track.duration) : isYoutube ? 'YT' : '0:00'
   const uploaderId = track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
   const uploaderName = typeof track.uploadedBy === 'object' ? track.uploadedBy?.name : ''

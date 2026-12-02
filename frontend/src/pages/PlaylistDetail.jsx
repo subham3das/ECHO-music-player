@@ -84,7 +84,10 @@ export function PlaylistDetail() {
   const availableSongsToAdd = useMemo(() => {
     const existingIds = new Set(playlistItems.map((s) => s._id))
     return allLibrarySongs.filter(
-      (song) => song.sourceType !== 'youtube' && !existingIds.has(song._id || song.id),
+      (song) =>
+        song.sourceType !== 'youtube' &&
+        song.sourceType !== 'external' &&
+        !existingIds.has(song._id || song.id),
     )
   }, [allLibrarySongs, playlistItems])
 

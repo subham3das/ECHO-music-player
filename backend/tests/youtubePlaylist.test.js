@@ -144,7 +144,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(firstRes.status, 201)
     assert.equal(firstBody.data.type, 'single')
     assert.equal(firstBody.data.duplicate, false)
-    assert.equal(firstBody.data.track.sourceType, 'youtube')
+    assert.equal(firstBody.data.track.sourceType, 'external')
+    assert.equal(firstBody.data.track.platform, 'youtube')
     assert.equal(firstBody.data.track.importKind, 'single')
     assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
     assert.equal(firstBody.data.track.audioFile, '')
@@ -293,7 +294,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(importBody.data.addedCount, 2)
     assert.equal(importBody.data.skippedCount, 1)
     assert.equal(importBody.data.tracks.length, 2)
-    assert.equal(importBody.data.tracks[0].sourceType, 'youtube')
+    assert.equal(importBody.data.tracks[0].sourceType, 'external')
+    assert.equal(importBody.data.tracks[0].platform, 'youtube')
     assert.equal(importBody.data.tracks[0].importKind, 'playlist')
     assert.equal(importBody.data.tracks[0].youtubePlaylistId, 'PL_ECHO_TEST_123')
     assert.equal(importBody.data.tracks[0].sourcePlaylistName, 'Late Night Coding Mix')
@@ -319,7 +321,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(reimportBody.data.skippedCount, 3)
     assert.equal(reimportBody.data.tracks.length, 0)
 
-    const ownerCount = await Song.countDocuments({ uploadedBy: ownerId, sourceType: 'youtube' })
+    const ownerCount = await Song.countDocuments({ uploadedBy: ownerId, sourceType: 'external' })
     assert.equal(ownerCount, 4)
   })
 
@@ -381,7 +383,9 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     const playlistTrack = ytBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
     assert.ok(playlistTrack)
     assert.equal(playlistTrack.type, 'youtube')
-    assert.equal(playlistTrack.sourceType, 'youtube')
+    assert.equal(playlistTrack.sourceType, 'external')
+    assert.equal(playlistTrack.platform, 'youtube')
+    assert.ok(playlistTrack.externalUrl.includes('5qap5aO4i9A'))
     assert.equal(playlistTrack.importKind, 'playlist')
     assert.equal(playlistTrack.sourcePlaylistName, 'Late Night Coding Mix')
     assert.ok(playlistTrack.sharedBy?.name)
@@ -401,7 +405,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     const addLibBody = await addLibRes.json()
     assert.equal(addLibRes.status, 400)
     assert.equal(addLibBody.success, false)
-    assert.match(addLibBody.message, /YouTube/i)
+    assert.match(addLibBody.message, /External links|Community Links/i)
   })
 
   it('migrates legacy YoutubeTrack documents into unified Song metadata records', async () => {
@@ -422,7 +426,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
 
     const migratedSong = await Song.findById(legacy._id)
     assert.ok(migratedSong)
-    assert.equal(migratedSong.sourceType, 'youtube')
+    assert.equal(migratedSong.sourceType, 'external')
+    assert.equal(migratedSong.platform, 'youtube')
     assert.equal(migratedSong.youtubeId, 'BddP6PYo2gs')
   })
 })

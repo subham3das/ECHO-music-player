@@ -16,7 +16,7 @@ export async function getUnifiedLibrary({ userId, search, artist } = {}) {
     return []
   }
 
-  const filter = { _id: { $in: libraryIds }, sourceType: { $ne: 'youtube' } }
+  const filter = { _id: { $in: libraryIds }, sourceType: { $nin: ['youtube', 'external'] } }
 
   if (search?.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
@@ -47,8 +47,8 @@ export async function addSongToUserLibrary(userId, songId) {
   if (!song) {
     throw new ApiError(404, 'Song not found', 'SONG_NOT_FOUND')
   }
-  if (song.sourceType === 'youtube') {
-    throw new ApiError(400, 'YouTube tracks belong to the YouTube section, not Echo Library', 'YOUTUBE_SEPARATE')
+  if (song.sourceType === 'youtube' || song.sourceType === 'external') {
+    throw new ApiError(400, 'External links belong to Community Links, not Echo Library', 'YOUTUBE_SEPARATE')
   }
   if (!canUserReadSong(song, userId)) {
     throw new ApiError(403, 'Not authorized to add this song', 'FORBIDDEN')

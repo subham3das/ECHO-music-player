@@ -27,7 +27,9 @@ export async function migrateLegacyYoutubeTracksToSongs() {
             album: legacy.album || legacy.sourcePlaylistName || 'YouTube',
             coverImage: artwork,
             thumbnail: legacy.thumbnail || artwork,
-            sourceType: 'youtube',
+            sourceType: 'external',
+            platform: 'youtube',
+            externalUrl: legacy.youtubeUrl || '',
             youtubeId: legacy.youtubeId,
             youtubeUrl: legacy.youtubeUrl,
             importKind: legacy.sourceType === 'playlist' ? 'playlist' : 'single',
@@ -36,6 +38,7 @@ export async function migrateLegacyYoutubeTracksToSongs() {
             duration: legacy.duration || 0,
             mimeType: 'audio/mp4',
             uploadedBy: legacy.addedBy,
+            sharedBy: legacy.addedBy,
             playCount: legacy.playCount || 0,
             createdAt: legacy.createdAt || new Date(),
           })
@@ -81,7 +84,25 @@ export async function migrateLegacyYoutubeTracksToSongs() {
       { $set: { sourceType: 'uploaded' } },
     )
     await Song.collection.updateMany(
-      { visibility: { $exists: false }, sourceType: 'youtube' },
+      { sourceType: 'youtube' },
+      [
+        {
+          $set: {
+            sourceType: 'external',
+            platform: { $ifNull: ['$platform', 'youtube'] },
+            externalUrl: {
+              $cond: [
+                { $or: [{ $eq: ['$externalUrl', ''] }, { $not: ['$externalUrl'] }] },
+                { $ifNull: ['$youtubeUrl', ''] },
+                '$externalUrl',
+              ],
+            },
+          },
+        },
+      ],
+    )
+    await Song.collection.updateMany(
+      { visibility: { $exists: false }, sourceType: { $in: ['youtube', 'external'] } },
       { $set: { visibility: 'private' } },
     )
     await Song.collection.updateMany(
@@ -89,8 +110,8 @@ export async function migrateLegacyYoutubeTracksToSongs() {
       { $set: { visibility: 'global' } },
     )
 
-    // Remove YouTube song IDs from User.librarySongs so uploaded library stays purely Echo audio
-    const ytSongIds = await Song.find({ sourceType: 'youtube' }).distinct('_id')
+    // Remove external/YouTube song IDs from User.librarySongs so Echo Library stays uploaded audio
+    const ytSongIds = await Song.find({ sourceType: { $in: ['youtube', 'external'] } }).distinct('_id')
     if (ytSongIds.length > 0) {
       await User.updateMany(
         { librarySongs: { $in: ytSongIds } },
@@ -105,7 +126,7 @@ export async function migrateLegacyYoutubeTracksToSongs() {
     for (const rawUser of uninitializedUsers) {
       const userSongs = await Song.find({
         uploadedBy: rawUser._id,
-        sourceType: { $ne: 'youtube' },
+        sourceType: { $nin: ['youtube', 'external'] },
       })
         .select('_id')
         .lean()

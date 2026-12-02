@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, ListPlus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { cn } from '../../utils/cn'
@@ -74,7 +74,7 @@ export function LibraryButton({
             transition={{ duration: 0.16 }}
             className="flex items-center justify-center"
           >
-            <ListPlus className={size === 'lg' ? 'h-5 w-5' : 'h-4 w-4'} />
+            <Plus className={size === 'lg' ? 'h-5 w-5' : 'h-4 w-4'} />
           </motion.span>
         )}
       </AnimatePresence>

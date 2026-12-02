@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as favoriteService from '../services/favoriteService.js'
 import { getErrorMessage } from '../utils/errors.js'
+import { isExternalTrack } from '../utils/trackSource.js'
 
 const desiredFavoriteState = new Map()
 const activeFavoriteWorkers = new Map()
@@ -12,14 +13,13 @@ function getItemId(item) {
 
 function buildOptimisticItem(track) {
   const id = getItemId(track)
-  const isYoutube =
-    track?.sourceType === 'youtube' || track?.type === 'youtube' || Boolean(track?.youtubeId)
+  const isYoutube = isExternalTrack(track)
   return {
     ...track,
     id,
     _id: track?._id || id,
     type: isYoutube ? 'youtube' : 'audio',
-    sourceType: track?.sourceType || (isYoutube ? 'youtube' : 'upload'),
+    sourceType: isYoutube ? 'external' : 'uploaded',
     thumbnail: track?.thumbnail || track?.coverImage || '',
     coverImage: track?.coverImage || track?.thumbnail || '',
     isFavorite: true,
@@ -33,7 +33,7 @@ function normalizeFavoriteRow(row) {
       ...yt,
       id: yt._id || yt.id,
       type: 'youtube',
-      sourceType: 'youtube',
+      sourceType: 'external',
       artist: yt.artist || yt.channel || 'Unknown Artist',
       thumbnail: yt.coverImage || yt.thumbnail || '',
       isFavorite: true,
@@ -41,12 +41,12 @@ function normalizeFavoriteRow(row) {
   }
   const song = row?.song || row
   if (!song || (!song._id && !song.id)) return null
-  const isYoutube = song.sourceType === 'youtube' || Boolean(song.youtubeId)
+  const isYoutube = isExternalTrack(song)
   return {
     ...song,
     id: song._id || song.id,
     type: isYoutube ? 'youtube' : 'audio',
-    sourceType: song.sourceType || (isYoutube ? 'youtube' : 'upload'),
+    sourceType: isYoutube ? 'external' : 'uploaded',
     isFavorite: true,
   }
 }

@@ -41,6 +41,21 @@ const userSchema = new mongoose.Schema(
         ref: 'Song',
       },
     ],
+    totalUploadsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    deletedUploadsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    duplicateUploadsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

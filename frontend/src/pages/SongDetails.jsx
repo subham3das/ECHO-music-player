@@ -150,7 +150,7 @@ export function SongDetails() {
 
             <div className="min-w-0 flex-1 space-y-2">
               <span className="inline-block rounded-full bg-echo-primary/15 px-2.5 py-0.5 text-[11px] font-medium text-echo-primary">
-                {isYoutube ? '▶ YouTube' : '🎵 Echo'}
+                {isYoutube ? '▶ YouTube' : '🎵 Echo Library'}
               </span>
               <h1 className="text-2xl font-bold tracking-tight text-echo-text sm:text-3xl">
                 {song.title}
@@ -233,6 +233,36 @@ export function SongDetails() {
                 {song.playCount || 0}
               </p>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-echo-border/70 bg-echo-surface/50 p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-echo-muted">
+              Credits
+            </h2>
+            <dl className="mt-2.5 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-echo-muted">Original artist</dt>
+                <dd className="font-semibold text-echo-text">
+                  {song.artist || 'Unknown Artist'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-echo-muted">
+                  {isYoutube ? 'Shared on Echo by' : 'Echo contributor'}
+                </dt>
+                <dd className="font-semibold text-echo-text">
+                  {isYoutube
+                    ? song.sharedBy?.name || 'Echo Member'
+                    : uploaderId
+                      ? (
+                        <Link to={`${ROUTES.UPLOADERS}/${uploaderId}`} className="hover:underline">
+                          {song.uploadedBy?.name || 'Echo Community'}
+                        </Link>
+                      )
+                      : song.uploadedBy?.name || 'Echo Community'}
+                </dd>
+              </div>
+            </dl>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">

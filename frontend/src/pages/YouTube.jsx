@@ -22,7 +22,8 @@ function toPlayerYoutubeTrack(track) {
     ...track,
     id: track._id || track.id,
     type: 'youtube',
-    sourceType: 'youtube',
+    sourceType: 'external',
+    platform: track.platform || 'youtube',
     artist: track.artist || track.channel || 'Unknown Artist',
     thumbnail: artwork,
     coverImage: artwork,
@@ -118,11 +119,11 @@ export function YouTube() {
   return (
     <section className="min-w-0 space-y-6">
       <PageHeader
-        title="YouTube Picks"
-        description={`${tracks.length} shared ${tracks.length === 1 ? 'link' : 'links'} — plays inside the app using the YouTube player. Background playback is not supported.`}
+        title="Community Links"
+        description={`${tracks.length} shared external ${tracks.length === 1 ? 'link' : 'links'} — plays inside the app using the YouTube player. Background playback is not supported.`}
         actions={
           <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setIsAddOpen(true)}>
-            Add URL
+            Add External URL
           </Button>
         }
       />
@@ -140,16 +141,16 @@ export function YouTube() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-echo-highlight/15 text-echo-highlight">
             <Video className="h-6 w-6" />
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-echo-text">No imported YouTube songs</h2>
+          <h2 className="mt-4 text-lg font-semibold text-echo-text">No Community Links yet</h2>
           <p className="mt-1 max-w-sm text-sm text-echo-muted">
-            Paste a YouTube song or playlist link to import cleaned tracks directly into your Echo library.
+            Paste a YouTube song or playlist link to share external music for foreground in-app playback — never mixed with Echo Library audio.
           </p>
           <Button
             className="mt-5"
             leftIcon={<Plus className="h-4 w-4" />}
             onClick={() => setIsAddOpen(true)}
           >
-            Add Song URL
+            Add External URL
           </Button>
         </Card>
       ) : (

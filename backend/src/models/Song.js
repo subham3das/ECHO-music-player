@@ -44,8 +44,23 @@ const songSchema = new mongoose.Schema(
     },
     sourceType: {
       type: String,
-      enum: ['uploaded', 'upload', 'youtube'],
+      enum: ['uploaded', 'upload', 'external', 'youtube'],
       default: 'uploaded',
+    },
+    platform: {
+      type: String,
+      enum: ['', 'youtube'],
+      default: '',
+    },
+    externalUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    metadataQuality: {
+      type: String,
+      enum: ['approved', 'needs_metadata'],
+      default: 'approved',
     },
     youtubeId: {
       type: String,
@@ -82,7 +97,7 @@ const songSchema = new mongoose.Schema(
       type: String,
       required: [
         function requireAudioForUpload() {
-          return this.sourceType !== 'youtube' && !this.audioKey
+          return this.sourceType !== 'youtube' && this.sourceType !== 'external' && !this.audioKey
         },
         'Audio file reference is required',
       ],

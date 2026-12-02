@@ -71,7 +71,10 @@ export function Queue() {
     const needle = searchQuery.trim().toLowerCase()
     const sourcePool = isYoutubeQueue
       ? youtubeTracks
-      : libraryTracks.filter((t) => t.sourceType !== 'youtube' && t.type !== 'youtube')
+      : libraryTracks.filter(
+          (t) =>
+            t.sourceType !== 'youtube' && t.sourceType !== 'external' && t.type !== 'youtube',
+        )
 
     return sourcePool.filter((track) => {
       const id = track.id || track._id
@@ -223,9 +226,11 @@ export function Queue() {
                                     <p className="truncate text-xs font-medium text-echo-text">
                                       {track.title}
                                     </p>
-                                    {(track.sourceType === 'youtube' || Boolean(track.youtubeId)) && (
+                                    {(track.sourceType === 'youtube' ||
+                                      track.sourceType === 'external' ||
+                                      Boolean(track.youtubeId)) && (
                                       <span className="shrink-0 rounded bg-echo-highlight/15 px-1 py-0.5 text-[9px] font-medium text-echo-highlight">
-                                        YT
+                                        ▶ YouTube
                                       </span>
                                     )}
                                   </div>
@@ -291,9 +296,11 @@ export function Queue() {
                               <p className="truncate text-sm font-medium text-echo-text">
                                 {track.title}
                               </p>
-                              {(track.sourceType === 'youtube' || Boolean(track.youtubeId)) && (
+                              {(track.sourceType === 'youtube' ||
+                                track.sourceType === 'external' ||
+                                Boolean(track.youtubeId)) && (
                                 <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
-                                  YT
+                                  ▶ YouTube
                                 </span>
                               )}
                             </div>

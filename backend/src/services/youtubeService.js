@@ -101,7 +101,9 @@ export async function saveYoutubeTrackForUser({
     album: meta.album,
     coverImage: meta.coverImage,
     thumbnail: meta.thumbnail,
-    sourceType: 'youtube',
+    sourceType: 'external',
+    platform: 'youtube',
+    externalUrl: targetUrl,
     visibility: 'global',
     importKind: 'single',
     youtubeUrl: targetUrl,
@@ -128,7 +130,7 @@ export async function saveYoutubeTrackForUser({
 
 export async function listYoutubeTracksForUser(userId) {
   const tracks = await Song.find({
-    sourceType: 'youtube',
+    sourceType: { $in: ['external', 'youtube'] },
     $or: [{ sharedBy: userId }, { uploadedBy: userId }],
   })
     .populate('sharedBy', 'name avatar')
@@ -140,7 +142,7 @@ export async function listYoutubeTracksForUser(userId) {
 
 export async function browseYoutubePicks({ search = '', limit = 30 } = {}) {
   const safeLimit = Math.min(60, Math.max(1, Number.parseInt(limit, 10) || 30))
-  const filter = { sourceType: 'youtube' }
+  const filter = { sourceType: { $in: ['external', 'youtube'] } }
   if (search?.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
     filter.$or = [{ title: regex }, { artist: regex }, { album: regex }]

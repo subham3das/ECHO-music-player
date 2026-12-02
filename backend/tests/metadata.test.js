@@ -421,7 +421,8 @@ describe('Echo Unified Metadata System & Duplicate Protection', () => {
     for (const item of ytListBody.data.tracks) {
       assert.ok(item.id)
       assert.equal(item.type, 'youtube')
-      assert.equal(item.sourceType, 'youtube')
+      assert.equal(item.sourceType, 'external')
+      assert.equal(item.platform, 'youtube')
       assert.ok(item.sharedBy?.name)
       assert.equal(item.uploadedBy, null)
       assert.ok(item.title)

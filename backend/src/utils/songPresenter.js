@@ -18,7 +18,9 @@ export function canUserReadSong(song, userId) {
   if (!song) return false
   if (isSongUploader(song, userId)) return true
   if (song.sharedBy && song.sharedBy.toString() === userId?.toString()) return true
-  const visibility = song.visibility || (song.sourceType === 'youtube' ? 'private' : 'global')
+  const isExternal =
+    song.sourceType === 'external' || song.sourceType === 'youtube' || Boolean(song.youtubeId)
+  const visibility = song.visibility || (isExternal ? 'private' : 'global')
   return visibility === 'global'
 }
 
@@ -64,22 +66,30 @@ export function serializeSong(songDoc, { addedByCount, inLibrary } = {}) {
   const song = typeof songDoc?.toObject === 'function' ? songDoc.toObject() : songDoc
   if (!song) return null
   const id = song._id?.toString() || song.id
-  const rawSourceType = song.sourceType || (song.youtubeId ? 'youtube' : 'uploaded')
-  const isYoutube = rawSourceType === 'youtube'
-  const sourceType = isYoutube ? 'youtube' : 'uploaded'
+  const rawSourceType =
+    song.sourceType || (song.youtubeId || song.externalUrl ? 'external' : 'uploaded')
+  const isExternal =
+    rawSourceType === 'external' ||
+    rawSourceType === 'youtube' ||
+    Boolean(song.youtubeId) ||
+    Boolean(song.externalUrl)
+  const sourceType = isExternal ? 'external' : 'uploaded'
   const artwork = song.coverImage || song.thumbnail || ''
-  const uploader = isYoutube ? null : formatUploader(song.uploadedBy)
-  const sharer = isYoutube ? formatUploader(song.sharedBy || song.uploadedBy) : null
+  const uploader = isExternal ? null : formatUploader(song.uploadedBy)
+  const sharer = isExternal ? formatUploader(song.sharedBy || song.uploadedBy) : null
 
   return {
     id,
     _id: id,
-    type: isYoutube ? 'youtube' : 'audio',
+    type: isExternal ? 'youtube' : 'audio',
     sourceType,
+    platform: isExternal ? song.platform || 'youtube' : '',
+    externalUrl: isExternal ? song.externalUrl || song.youtubeUrl || '' : '',
+    metadataQuality: song.metadataQuality || 'approved',
     importKind: song.importKind || '',
     title: song.title,
     artist: song.artist || 'Unknown Artist',
-    album: song.album || (isYoutube ? 'YouTube' : 'Unknown Album'),
+    album: song.album || (isExternal ? 'YouTube' : 'Unknown Album'),
     genre: song.genre || '',
     year: song.year ?? null,
     thumbnail: song.thumbnail || artwork,
@@ -90,10 +100,10 @@ export function serializeSong(songDoc, { addedByCount, inLibrary } = {}) {
     fileSize: song.fileSize || 0,
     mimeType: song.mimeType || '',
     youtubeId: song.youtubeId || '',
-    youtubeUrl: song.youtubeUrl || '',
+    youtubeUrl: song.youtubeUrl || song.externalUrl || '',
     youtubePlaylistId: song.youtubePlaylistId || '',
     sourcePlaylistName: song.sourcePlaylistName || '',
-    visibility: song.visibility || (isYoutube ? 'private' : 'global'),
+    visibility: song.visibility || (isExternal ? 'private' : 'global'),
     uploadedBy: uploader,
     sharedBy: sharer,
     playCount: song.playCount || 0,

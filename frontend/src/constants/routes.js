@@ -33,8 +33,8 @@ export const NAV_ITEMS = [
   { id: 'playlists', label: 'Playlists', path: ROUTES.PLAYLISTS, icon: ListMusic, mobilePrimary: true },
   { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart },
   { id: 'upload', label: 'Upload', path: ROUTES.UPLOAD, icon: Upload },
-  { id: 'youtube', label: 'YouTube', path: ROUTES.YOUTUBE, icon: Video },
-  { id: 'leaderboard', label: 'Leaderboard', path: ROUTES.LEADERBOARD, icon: Trophy },
+  { id: 'youtube', label: 'Community Links', path: ROUTES.YOUTUBE, icon: Video },
+  { id: 'leaderboard', label: 'Top Contributors', path: ROUTES.LEADERBOARD, icon: Trophy },
   { id: 'settings', label: 'Settings', path: ROUTES.SETTINGS, icon: Settings },
 ]
 

@@ -13,7 +13,7 @@ import {
   isSongUploader,
   serializeSong,
 } from '../utils/songPresenter.js'
-import { computeUploaderBadges } from '../utils/uploaderBadges.js'
+import { computeContributorScore, computeUploaderBadges } from '../utils/uploaderBadges.js'
 import {
   buildAudioKey,
   deleteFile as deleteB2File,
@@ -39,6 +39,57 @@ function escapeRegex(value) {
 }
 
 const UPLOADED_SOURCE_TYPES = { $in: ['uploaded', 'upload'] }
+
+const INVALID_ARTIST_VALUES = new Set([
+  '',
+  'unknown',
+  'unknown artist',
+  'various',
+  'various artists',
+  'n/a',
+  'none',
+  'artist',
+])
+
+const INVALID_TITLE_VALUES = new Set([
+  '',
+  'untitled',
+  'unknown',
+  'audio',
+  'song',
+  'track',
+  'new recording',
+  'recording',
+])
+
+/**
+ * Gates Echo Global Library visibility so missing/placeholder artist or junk
+ * titles stay private until fixed by the contributor.
+ */
+export function evaluateMetadataQuality({ title = '', artist = '' } = {}) {
+  const cleanTitle = String(title || '').trim()
+  const cleanArtist = String(artist || '').trim()
+  const titleLower = cleanTitle.toLowerCase()
+  const artistLower = cleanArtist.toLowerCase()
+  const reasons = []
+
+  if (
+    cleanTitle.length < 2 ||
+    INVALID_TITLE_VALUES.has(titleLower) ||
+    /^(track|audio|song|recording)[\s_-]*\d*$/i.test(cleanTitle)
+  ) {
+    reasons.push('Valid song title is required')
+  }
+
+  if (cleanArtist.length < 2 || INVALID_ARTIST_VALUES.has(artistLower)) {
+    reasons.push('Real artist name is required before publishing to Global Library')
+  }
+
+  return {
+    approved: reasons.length === 0,
+    reasons,
+  }
+}
 
 function parseOptionalYear(rawYear) {
   if (rawYear === undefined) return undefined
@@ -114,8 +165,14 @@ export async function createUploadedSong({
       artist: new RegExp(`^${escapeRegex(finalMeta.artist)}$`, 'i'),
     })
     if (existing) {
+      await User.updateOne({ _id: userId }, { $inc: { duplicateUploadsCount: 1 } }).catch(() => {})
       throw new ApiError(409, 'This song already exists in your uploads', 'DUPLICATE_SONG')
     }
+
+    const quality = evaluateMetadataQuality({
+      title: finalMeta.title,
+      artist: finalMeta.artist,
+    })
 
     const audioBuffer = file.buffer || (file.path ? await fs.readFile(file.path) : null)
     const audioMimeType = file.mimetype || 'audio/mpeg'
@@ -154,11 +211,18 @@ export async function createUploadedSong({
         fileSize: stored.size,
         mimeType: audioMimeType,
         uploadedBy: userId,
-        visibility: 'global',
+        visibility: quality.approved ? 'global' : 'private',
+        metadataQuality: quality.approved ? 'approved' : 'needs_metadata',
         sourceType: 'uploaded',
       })
 
-      await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: song._id } })
+      await User.updateOne(
+        { _id: userId },
+        {
+          $addToSet: { librarySongs: song._id },
+          $inc: { totalUploadsCount: 1 },
+        },
+      )
       await song.populate('uploadedBy', 'name avatar')
 
       return serializeSong(song, { addedByCount: 1, inLibrary: true })
@@ -209,6 +273,11 @@ export async function updateSongForUser({
 
     song.title = nextTitle
     song.artist = nextArtist
+    if (song.sourceType !== 'youtube' && song.sourceType !== 'external') {
+      const nextQuality = evaluateMetadataQuality({ title: nextTitle, artist: nextArtist })
+      song.metadataQuality = nextQuality.approved ? 'approved' : 'needs_metadata'
+      song.visibility = nextQuality.approved ? 'global' : 'private'
+    }
     if (updates.album !== undefined) {
       song.album = String(updates.album).trim() || 'Unknown Album'
     }
@@ -325,11 +394,11 @@ export async function getSongForUser(songId, userId, { requireOwner = false } = 
 export async function getSongDetailsForUser(songId, userId) {
   const song = await getSongForUser(songId, userId)
   const uploaderId = song.uploadedBy?._id || song.uploadedBy
-  const isYoutube = song.sourceType === 'youtube'
+  const isExternal = song.sourceType === 'youtube' || song.sourceType === 'external'
   const [countsMap, inLibrary, uploaderMeta] = await Promise.all([
     getAddedByCountMap([song._id]),
-    isYoutube ? false : User.exists({ _id: userId, librarySongs: song._id }),
-    !isYoutube && uploaderId ? getUploaderStatsSummary(uploaderId) : null,
+    isExternal ? false : User.exists({ _id: userId, librarySongs: song._id }),
+    !isExternal && uploaderId ? getUploaderStatsSummary(uploaderId) : null,
   ])
 
   const serialized = serializeSong(song, {
@@ -340,8 +409,10 @@ export async function getSongDetailsForUser(songId, userId) {
   if (uploaderMeta && serialized.uploadedBy) {
     serialized.uploadedBy = {
       ...serialized.uploadedBy,
-      songsUploaded: uploaderMeta.songsUploaded,
-      communityAdds: uploaderMeta.communityAdds,
+      songsUploaded: uploaderMeta.approvedUploads,
+      approvedUploads: uploaderMeta.approvedUploads,
+      communityAdds: uploaderMeta.songsSaved,
+      contributorScore: uploaderMeta.contributorScore,
       badges: uploaderMeta.badges,
     }
   }
@@ -484,29 +555,35 @@ export async function getHomeFeedForUser(userId) {
   const user = await User.findById(userId).select('librarySongs').lean()
   const libraryIds = (user?.librarySongs || []).map((id) => id.toString())
 
-  const [historyRows, libraryDocs, popularDocs, globalPool] = await Promise.all([
-    ListeningHistory.find({ user: userId })
-      .sort({ playedAt: -1 })
-      .limit(30)
-      .populate({
-        path: 'song',
-        populate: { path: 'uploadedBy', select: 'name avatar' },
-      }),
-    libraryIds.length > 0
-      ? Song.find({ _id: { $in: libraryIds } })
-          .populate('uploadedBy', 'name avatar')
-          .sort({ createdAt: -1 })
-          .limit(12)
-      : [],
-    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
-      .populate('uploadedBy', 'name avatar')
-      .sort({ playCount: -1, createdAt: -1 })
-      .limit(8),
-    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
-      .populate('uploadedBy', 'name avatar')
-      .sort({ playCount: -1, createdAt: -1 })
-      .limit(24),
-  ])
+  const [historyRows, libraryDocs, popularDocs, newUploadDocs, globalPool, earlyContributors] =
+    await Promise.all([
+      ListeningHistory.find({ user: userId })
+        .sort({ playedAt: -1 })
+        .limit(30)
+        .populate({
+          path: 'song',
+          populate: { path: 'uploadedBy', select: 'name avatar' },
+        }),
+      libraryIds.length > 0
+        ? Song.find({ _id: { $in: libraryIds }, sourceType: UPLOADED_SOURCE_TYPES })
+            .populate('uploadedBy', 'name avatar')
+            .sort({ createdAt: -1 })
+            .limit(12)
+        : [],
+      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+        .populate('uploadedBy', 'name avatar')
+        .sort({ playCount: -1, createdAt: -1 })
+        .limit(8),
+      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+        .populate('uploadedBy', 'name avatar')
+        .sort({ createdAt: -1 })
+        .limit(8),
+      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+        .populate('uploadedBy', 'name avatar')
+        .sort({ playCount: -1, createdAt: -1 })
+        .limit(24),
+      getTopUploadersLeaderboard(6),
+    ])
 
   const recentSeen = new Set()
   const recentDocs = []
@@ -532,7 +609,13 @@ export async function getHomeFeedForUser(userId) {
     .slice(0, 8)
 
   const uniqueMap = new Map()
-  for (const doc of [...recentDocs, ...libraryDocs, ...popularDocs, ...recommendedDocs]) {
+  for (const doc of [
+    ...recentDocs,
+    ...libraryDocs,
+    ...popularDocs,
+    ...newUploadDocs,
+    ...recommendedDocs,
+  ]) {
     uniqueMap.set(doc._id.toString(), doc)
   }
 
@@ -541,6 +624,9 @@ export async function getHomeFeedForUser(userId) {
 
   return {
     recentlyPlayed: recentDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    trending: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    newUploads: newUploadDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    earlyContributors,
     recommended: recommendedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     library: libraryDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     popular: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
@@ -583,20 +669,66 @@ async function getCommunityAddsByUploaderMap(uploaderObjectIds = []) {
   return addsByUploader
 }
 
+function countValidMetadataSongs(songs = []) {
+  let valid = 0
+  for (const s of songs) {
+    if (evaluateMetadataQuality({ title: s.title, artist: s.artist }).approved) {
+      valid += 1
+    }
+  }
+  return valid
+}
+
 async function getUploaderStatsSummary(uploaderId) {
   if (!mongoose.isValidObjectId(uploaderId)) return null
   const uid = new mongoose.Types.ObjectId(uploaderId.toString())
-  const [songsUploaded, addsMap, orderMap] = await Promise.all([
-    Song.countDocuments({ uploadedBy: uid, sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' }),
+  const [userDoc, approvedSongDocs, totalAllUploads, addsMap, orderMap] = await Promise.all([
+    User.findById(uid).select('totalUploadsCount deletedUploadsCount duplicateUploadsCount').lean(),
+    Song.find({ uploadedBy: uid, sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+      .select('title artist playCount')
+      .lean(),
+    Song.countDocuments({ uploadedBy: uid, sourceType: UPLOADED_SOURCE_TYPES }),
     getCommunityAddsByUploaderMap([uid]),
     getContributorOrderMap(),
   ])
-  const communityAdds = addsMap.get(uid.toString()) || 0
+
+  const approvedUploads = approvedSongDocs.length
+  const totalPlays = approvedSongDocs.reduce((sum, s) => sum + (s.playCount || 0), 0)
+  const songsSaved = addsMap.get(uid.toString()) || 0
+  const deletedUploads = userDoc?.deletedUploadsCount || 0
+  const duplicateUploads = userDoc?.duplicateUploadsCount || 0
+  const totalUploads = Math.max(
+    userDoc?.totalUploadsCount || 0,
+    totalAllUploads + deletedUploads,
+  )
+  const correctMetadataUploads = countValidMetadataSongs(approvedSongDocs)
+  const contributorScore = computeContributorScore({
+    approvedUploads,
+    correctMetadataUploads,
+    songsSaved,
+    songPlays: totalPlays,
+    deletedUploads,
+    duplicateUploads,
+  })
   const contributorOrder = orderMap.get(uid.toString()) ?? null
+
   return {
-    songsUploaded,
-    communityAdds,
-    badges: computeUploaderBadges({ songsUploaded, communityAdds, contributorOrder }),
+    totalUploads,
+    approvedUploads,
+    songsUploaded: approvedUploads,
+    communityAdds: songsSaved,
+    songsSaved,
+    playsReceived: totalPlays,
+    totalPlays,
+    deletedUploads,
+    duplicateUploads,
+    contributorScore,
+    badges: computeUploaderBadges({
+      songsUploaded: approvedUploads,
+      communityAdds: songsSaved,
+      contributorOrder,
+      contributorScore,
+    }),
   }
 }
 
@@ -629,9 +761,16 @@ export async function getUploaderProfileForUser(uploaderId, viewerId) {
       joinedAt: user.createdAt,
     },
     stats: {
+      totalUploads: stats?.totalUploads ?? uploads.length,
+      approvedUploads: stats?.approvedUploads ?? uploads.length,
       songsUploaded: stats?.songsUploaded ?? uploads.length,
       communityAdds: stats?.communityAdds ?? 0,
+      songsSaved: stats?.songsSaved ?? 0,
+      playsReceived: stats?.playsReceived ?? totalPlays,
       totalPlays,
+      deletedUploads: stats?.deletedUploads ?? 0,
+      duplicateUploads: stats?.duplicateUploads ?? 0,
+      contributorScore: stats?.contributorScore ?? 0,
     },
     badges: stats?.badges || [],
     uploads,
@@ -648,10 +787,11 @@ export async function getTopUploadersLeaderboard(limit = 50) {
           _id: '$uploadedBy',
           songsUploaded: { $sum: 1 },
           totalPlays: { $sum: '$playCount' },
+          songTitlesAndArtists: {
+            $push: { title: '$title', artist: '$artist' },
+          },
         },
       },
-      { $sort: { songsUploaded: -1, totalPlays: -1 } },
-      { $limit: safeLimit },
       {
         $lookup: {
           from: 'users',
@@ -668,8 +808,11 @@ export async function getTopUploadersLeaderboard(limit = 50) {
           userId: { $toString: '$_id' },
           name: '$user.name',
           avatar: '$user.avatar',
+          deletedUploadsCount: { $ifNull: ['$user.deletedUploadsCount', 0] },
+          duplicateUploadsCount: { $ifNull: ['$user.duplicateUploadsCount', 0] },
           songsUploaded: 1,
           totalPlays: 1,
+          songTitlesAndArtists: 1,
         },
       },
     ]),
@@ -678,32 +821,59 @@ export async function getTopUploadersLeaderboard(limit = 50) {
 
   const addsMap = await getCommunityAddsByUploaderMap(rows.map((r) => r.rawUserId))
 
-  return rows.map((row, idx) => {
-    const communityAdds = addsMap.get(row.userId) || 0
+  const scored = rows.map((row) => {
+    const songsSaved = addsMap.get(row.userId) || 0
     const contributorOrder = orderMap.get(row.userId) ?? null
+    const correctMetadataUploads = countValidMetadataSongs(row.songTitlesAndArtists)
+    const contributorScore = computeContributorScore({
+      approvedUploads: row.songsUploaded,
+      correctMetadataUploads,
+      songsSaved,
+      songPlays: row.totalPlays,
+      deletedUploads: row.deletedUploadsCount || 0,
+      duplicateUploads: row.duplicateUploadsCount || 0,
+    })
+
     return {
-      rank: idx + 1,
       userId: row.userId,
       name: row.name,
       avatar: row.avatar || '',
+      approvedUploads: row.songsUploaded,
       songsUploaded: row.songsUploaded,
+      songsSaved,
+      communityAdds: songsSaved,
+      playsReceived: row.totalPlays,
       totalPlays: row.totalPlays,
-      communityAdds,
+      deletedUploads: row.deletedUploadsCount || 0,
+      duplicateUploads: row.duplicateUploadsCount || 0,
+      contributorScore,
       badges: computeUploaderBadges({
         songsUploaded: row.songsUploaded,
-        communityAdds,
+        communityAdds: songsSaved,
         contributorOrder,
+        contributorScore,
       }),
     }
   })
+
+  scored.sort((a, b) => {
+    if (b.contributorScore !== a.contributorScore) return b.contributorScore - a.contributorScore
+    if (b.approvedUploads !== a.approvedUploads) return b.approvedUploads - a.approvedUploads
+    return b.totalPlays - a.totalPlays
+  })
+
+  return scored.slice(0, safeLimit).map((row, idx) => ({
+    rank: idx + 1,
+    ...row,
+  }))
 }
 
 export async function getSongStreamData(songId, userId, rangeHeader) {
   const song = await getSongForUser(songId, userId)
-  if (!song.audioKey && !song.audioFile && song.sourceType === 'youtube') {
+  if (!song.audioKey && !song.audioFile && (song.sourceType === 'youtube' || song.sourceType === 'external')) {
     throw new ApiError(
       400,
-      'YouTube tracks play inside the app using the YouTube player',
+      'External links play inside the app using the external player',
       'YOUTUBE_IN_APP_ONLY',
     )
   }
@@ -727,6 +897,7 @@ export async function getSongCoverData(filename) {
 
 export async function deleteUserSong(songId, userId) {
   const song = await getSongForUser(songId, userId, { requireOwner: true })
+  const isEchoUpload = song.sourceType !== 'youtube' && song.sourceType !== 'external'
   if (song.audioKey) {
     await deleteB2File(song.audioKey)
   }
@@ -740,6 +911,9 @@ export async function deleteUserSong(songId, userId) {
     Playlist.updateMany({ songs: song._id }, { $pull: { songs: song._id } }),
     Favorite.deleteMany({ song: song._id }),
     ListeningHistory.deleteMany({ song: song._id }),
+    ...(isEchoUpload
+      ? [User.updateOne({ _id: userId }, { $inc: { deletedUploadsCount: 1 } })]
+      : []),
   ])
 
   await song.deleteOne()

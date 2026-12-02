@@ -60,7 +60,21 @@ export function UploaderProfile() {
 
   const uploads = profile?.uploads || []
   const badges = profile?.badges || []
-  const stats = profile?.stats || { songsUploaded: 0, communityAdds: 0, totalPlays: 0 }
+  const stats = profile?.stats || {
+    totalUploads: 0,
+    approvedUploads: 0,
+    songsUploaded: 0,
+    communityAdds: 0,
+    songsSaved: 0,
+    playsReceived: 0,
+    totalPlays: 0,
+    contributorScore: 0,
+  }
+  const approvedUploads = stats.approvedUploads ?? stats.songsUploaded ?? uploads.length
+  const totalUploads = stats.totalUploads ?? approvedUploads
+  const songsSaved = stats.songsSaved ?? stats.communityAdds ?? 0
+  const playsReceived = stats.playsReceived ?? stats.totalPlays ?? 0
+  const contributorScore = stats.contributorScore ?? 0
   const isSelf = Boolean(currentUser?.id && profile?.user?.id === currentUser.id)
 
   const handlePlay = (track) => {
@@ -105,16 +119,22 @@ export function UploaderProfile() {
                       <span className="ml-2 text-sm font-medium text-echo-primary">(You)</span>
                     )}
                   </h1>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-echo-muted">
+                  <div className="mt-2 grid grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-echo-muted sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
                     <span>
-                      🎵 {stats.songsUploaded} {stats.songsUploaded === 1 ? 'upload' : 'uploads'}
+                      Total uploads: <strong className="text-echo-text">{totalUploads}</strong>
+                    </span>
+                    <span>
+                      Approved: <strong className="text-echo-text">{approvedUploads}</strong>
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5 text-echo-secondary" />
-                      {stats.communityAdds} {stats.communityAdds === 1 ? 'user added' : 'users added'}
+                      Saves: <strong className="text-echo-text">{songsSaved}</strong>
                     </span>
                     <span>
-                      {stats.totalPlays} {stats.totalPlays === 1 ? 'play' : 'plays'}
+                      Plays: <strong className="text-echo-text">{playsReceived}</strong>
+                    </span>
+                    <span>
+                      Score: <strong className="text-echo-primary">{contributorScore}</strong>
                     </span>
                   </div>
                 </div>

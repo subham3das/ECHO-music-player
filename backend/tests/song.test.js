@@ -126,6 +126,8 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(body.data.song.title, 'Midnight Echo Demo')
     assert.equal(body.data.song.artist, 'Unknown Artist')
     assert.equal(body.data.song.album, 'Unknown Album')
+    assert.equal(body.data.song.visibility, 'private')
+    assert.equal(body.data.song.metadataQuality, 'needs_metadata')
     assert.equal(body.data.song.duration, 1)
     assert.equal(body.data.song.fileSize, wavBuffer.length)
     assert.match(body.data.song.audioKey, /^songs\/[a-f0-9]+\/[0-9a-f-]+\.wav$/i)
@@ -213,13 +215,40 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(ownerBody.data.song.addedByCount, 1)
     assert.equal(ownerBody.data.song.inLibrary, true)
 
+    // Incomplete metadata ('Unknown Artist') must stay out of Global Library until fixed
+    const blockedGlobalRes = await fetch(`${baseUrl}/songs/browse`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const blockedGlobalBody = await blockedGlobalRes.json()
+    assert.equal(blockedGlobalRes.status, 200)
+    assert.equal(blockedGlobalBody.data.recentlyUploaded.some((s) => s._id === uploadedSongId), false)
+
+    const blockedDetailRes = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    assert.equal(blockedDetailRes.status, 403)
+
+    // Owner updates artist metadata -> promotes track into Global Library
+    const promoteRes = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ artist: 'Midnight Echo Artist' }),
+    })
+    const promoteBody = await promoteRes.json()
+    assert.equal(promoteRes.status, 200)
+    assert.equal(promoteBody.data.song.visibility, 'global')
+    assert.equal(promoteBody.data.song.metadataQuality, 'approved')
+
     // Other authenticated user can view song details, browse globally, add to library, and play
     const otherRes = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
       headers: { Authorization: `Bearer ${otherToken}` },
     })
     const otherBody = await otherRes.json()
     assert.equal(otherRes.status, 200)
-    assert.equal(otherBody.data.song.artist, 'Unknown Artist')
+    assert.equal(otherBody.data.song.artist, 'Midnight Echo Artist')
     assert.equal(otherBody.data.song.uploadedBy.name, 'Song Owner')
     assert.equal(otherBody.data.song.inLibrary, false)
 
@@ -260,6 +289,9 @@ describe('Echo Song & Audio Management System', () => {
     const homeBody = await homeRes.json()
     assert.equal(homeRes.status, 200)
     assert.ok(homeBody.data.recentlyPlayed.some((s) => s._id === uploadedSongId))
+    assert.ok(homeBody.data.trending.some((s) => s._id === uploadedSongId))
+    assert.ok(homeBody.data.newUploads.some((s) => s._id === uploadedSongId))
+    assert.ok(homeBody.data.earlyContributors.some((c) => c.name === 'Song Owner'))
     assert.ok(homeBody.data.popular.some((s) => s._id === uploadedSongId))
 
     const lbRes = await fetch(`${baseUrl}/leaderboard`, {
@@ -269,8 +301,10 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(lbRes.status, 200)
     assert.equal(lbBody.data.uploaders[0].name, 'Song Owner')
     assert.equal(lbBody.data.uploaders[0].songsUploaded, 2)
-    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'founding_uploader'))
-    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'early_contributor'))
+    assert.equal(lbBody.data.uploaders[0].approvedUploads, 2)
+    assert.ok(lbBody.data.uploaders[0].contributorScore > 0)
+    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'founding_contributor'))
+    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'early_echo_member'))
 
     const uploaderProfileRes = await fetch(
       `${baseUrl}/songs/uploaders/${lbBody.data.uploaders[0].userId}`,
@@ -280,7 +314,10 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(uploaderProfileRes.status, 200)
     assert.equal(uploaderProfileBody.data.user.name, 'Song Owner')
     assert.equal(uploaderProfileBody.data.stats.songsUploaded, 2)
-    assert.ok(uploaderProfileBody.data.badges.some((b) => b.id === 'founding_uploader'))
+    assert.equal(uploaderProfileBody.data.stats.approvedUploads, 2)
+    assert.ok(uploaderProfileBody.data.stats.totalUploads >= 2)
+    assert.ok(uploaderProfileBody.data.stats.contributorScore > 0)
+    assert.ok(uploaderProfileBody.data.badges.some((b) => b.id === 'founding_contributor'))
     assert.equal(uploaderProfileBody.data.uploads.length, 2)
 
     // Removing from library only removes reference, keeping global song intact

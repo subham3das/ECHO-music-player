@@ -14,8 +14,8 @@ import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
 const SOURCE_TABS = [
-  { label: 'Echo Music (Uploaded)', value: 'uploaded' },
-  { label: 'YouTube Picks', value: 'youtube' },
+  { label: '🎵 Echo Library', value: 'uploaded' },
+  { label: '▶ Community Links', value: 'youtube' },
 ]
 
 const ECHO_SECTION_TABS = [
@@ -369,7 +369,7 @@ export function Browse() {
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <Video className="h-4 w-4 text-echo-highlight" />
-              <h2 className="text-lg font-semibold text-echo-text">YouTube Picks</h2>
+              <h2 className="text-lg font-semibold text-echo-text">Community Links · YouTube Picks</h2>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {youtubePicks.map((track) => {
