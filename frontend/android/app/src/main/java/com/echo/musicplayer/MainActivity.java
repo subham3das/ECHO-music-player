@@ -32,9 +32,13 @@ public class MainActivity extends BridgeActivity {
     private void configureWebViewForMedia() {
         WebView.setWebContentsDebuggingEnabled(true);
         if (getBridge() == null || getBridge().getWebView() == null) return;
-        WebSettings settings = getBridge().getWebView().getSettings();
+        WebView webView = getBridge().getWebView();
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
     }

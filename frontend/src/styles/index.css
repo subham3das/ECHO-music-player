@@ -41,6 +41,8 @@ html.light {
     min-height: 100%;
     max-width: 100%;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -55,10 +57,9 @@ html.light {
 }
 
 .echo-glass {
-  background: color-mix(in srgb, var(--echo-surface) 84%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: color-mix(in srgb, var(--echo-surface) 92%, transparent);
   border: 1px solid var(--echo-border);
+  contain: layout style;
 }
 
 html.dark .echo-glow {

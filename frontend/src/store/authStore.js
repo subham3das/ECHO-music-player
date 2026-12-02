@@ -114,7 +114,18 @@ export const useAuthStore = create()(
         }
 
         setStoredToken(storedToken)
-        set({ isInitializing: true })
+        const cachedUser = get().user
+        // Render cached session immediately so slow networks never freeze on splash
+        if (cachedUser) {
+          set({
+            token: storedToken,
+            isAuthenticated: true,
+            isInitializing: false,
+            error: null,
+          })
+        } else {
+          set({ isInitializing: true })
+        }
 
         try {
           const user = await authService.getCurrentUser()
@@ -127,7 +138,7 @@ export const useAuthStore = create()(
           })
         } catch (error) {
           const isAuthRejection = error?.status === 401 || error?.status === 403
-          if (!isAuthRejection && get().user) {
+          if (!isAuthRejection && (cachedUser || get().user)) {
             set({
               token: storedToken,
               isAuthenticated: true,

@@ -262,16 +262,21 @@ export function Browse() {
     }
   }, [sourceTab, section, search])
 
-  useEffect(() => {
-    fetchLibrary().catch(() => {})
-  }, [fetchLibrary])
+  const hasLoadedLibrary = useLibraryStore((state) => state.hasLoaded)
 
   useEffect(() => {
+    if (!hasLoadedLibrary) {
+      fetchLibrary().catch(() => {})
+    }
+  }, [hasLoadedLibrary, fetchLibrary])
+
+  useEffect(() => {
+    const delay = search.trim() ? 180 : 0
     const timer = setTimeout(() => {
       loadBrowse()
-    }, 180)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [loadBrowse])
+  }, [loadBrowse, search])
 
   const handlePlay = (song, list) => {
     const id = song.id || song._id

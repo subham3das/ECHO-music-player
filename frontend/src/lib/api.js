@@ -92,7 +92,7 @@ async function nativeCapacitorAdapter(config) {
   const url = resolveRequestUrl(config)
   const method = (config.method || 'GET').toUpperCase()
   const headers = flattenHeaders(config.headers)
-  const timeout = config.timeout || 45000
+  const timeout = config.timeout || 20000
 
   let data = config.data
   let dataType
@@ -151,7 +151,7 @@ async function nativeCapacitorAdapter(config) {
 
 export const api = axios.create({
   baseURL: API_URL || undefined,
-  timeout: 45000,
+  timeout: 20000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

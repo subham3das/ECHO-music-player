@@ -164,9 +164,27 @@ function MostPlayedSpotlightBanner({ track, isSelected, isPlaying, onPlay }) {
   )
 }
 
+let homeFeedCache = { userId: null, data: null }
+
+function mapHomeFeed(data) {
+  return {
+    mostPlayedSpotlight: data?.mostPlayedSpotlight || null,
+    recentlyPlayed: data?.recentlyPlayed || [],
+    mostPlayed: data?.mostPlayed || data?.popular || [],
+    trending: data?.trending || data?.popular || [],
+    communityLinks: data?.communityLinks || [],
+    newUploads: data?.newUploads || [],
+    earlyContributors: data?.earlyContributors || [],
+    recommended: data?.recommended || [],
+    library: data?.library || [],
+    popular: data?.popular || [],
+  }
+}
+
 export function Home() {
   const { user } = useAuth()
   const libraryTracks = useLibraryStore((state) => state.tracks)
+  const hasLoadedLibrary = useLibraryStore((state) => state.hasLoaded)
   const addToLibrary = useLibraryStore((state) => state.addToLibrary)
   const removeFromLibrary = useLibraryStore((state) => state.removeFromLibrary)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
@@ -184,20 +202,27 @@ export function Home() {
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue)
   const resetPlayer = usePlayerStore((state) => state.resetPlayer)
 
+  const userId = user?.id || null
+  const cachedFeed =
+    homeFeedCache.userId && homeFeedCache.userId === userId ? homeFeedCache.data : null
+
   const toast = useToast()
-  const [feed, setFeed] = useState({
-    mostPlayedSpotlight: null,
-    recentlyPlayed: [],
-    mostPlayed: [],
-    trending: [],
-    communityLinks: [],
-    newUploads: [],
-    earlyContributors: [],
-    recommended: [],
-    library: [],
-    popular: [],
-  })
-  const [isLoading, setIsLoading] = useState(true)
+  const [feed, setFeed] = useState(
+    () =>
+      cachedFeed || {
+        mostPlayedSpotlight: null,
+        recentlyPlayed: [],
+        mostPlayed: [],
+        trending: [],
+        communityLinks: [],
+        newUploads: [],
+        earlyContributors: [],
+        recommended: [],
+        library: [],
+        popular: [],
+      },
+  )
+  const [isLoading, setIsLoading] = useState(!cachedFeed)
   const [error, setError] = useState(null)
   const [songToEdit, setSongToEdit] = useState(null)
   const [trackForPlaylist, setTrackForPlaylist] = useState(null)
@@ -205,25 +230,16 @@ export function Home() {
   const loadHome = useCallback(async () => {
     try {
       const data = await songService.getHomeFeed()
-      setFeed({
-        mostPlayedSpotlight: data?.mostPlayedSpotlight || null,
-        recentlyPlayed: data?.recentlyPlayed || [],
-        mostPlayed: data?.mostPlayed || data?.popular || [],
-        trending: data?.trending || data?.popular || [],
-        communityLinks: data?.communityLinks || [],
-        newUploads: data?.newUploads || [],
-        earlyContributors: data?.earlyContributors || [],
-        recommended: data?.recommended || [],
-        library: data?.library || [],
-        popular: data?.popular || [],
-      })
+      const mapped = mapHomeFeed(data)
+      homeFeedCache = { userId, data: mapped }
+      setFeed(mapped)
       setError(null)
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Unable to load home feed.')
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     let active = true
@@ -231,18 +247,9 @@ export function Home() {
       .getHomeFeed()
       .then((data) => {
         if (!active) return
-        setFeed({
-          mostPlayedSpotlight: data?.mostPlayedSpotlight || null,
-          recentlyPlayed: data?.recentlyPlayed || [],
-          mostPlayed: data?.mostPlayed || data?.popular || [],
-          trending: data?.trending || data?.popular || [],
-          communityLinks: data?.communityLinks || [],
-          newUploads: data?.newUploads || [],
-          earlyContributors: data?.earlyContributors || [],
-          recommended: data?.recommended || [],
-          library: data?.library || [],
-          popular: data?.popular || [],
-        })
+        const mapped = mapHomeFeed(data)
+        homeFeedCache = { userId, data: mapped }
+        setFeed(mapped)
         setError(null)
       })
       .catch((err) => {
@@ -252,12 +259,12 @@ export function Home() {
       .finally(() => {
         if (active) setIsLoading(false)
       })
-    fetchLibrary().catch(() => {})
+    if (!hasLoadedLibrary) fetchLibrary().catch(() => {})
     if (!hasLoadedFavorites) fetchFavorites().catch(() => {})
     return () => {
       active = false
     }
-  }, [fetchLibrary, fetchFavorites, hasLoadedFavorites])
+  }, [userId, hasLoadedLibrary, fetchLibrary, fetchFavorites, hasLoadedFavorites])
 
   const libraryIdSet = new Set(libraryTracks.map((t) => t.id || t._id))
 

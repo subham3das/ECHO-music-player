@@ -205,7 +205,7 @@ export function useAudioPlayer() {
     }
   }, [])
 
-  // Web authenticated audio fetch -> Blob object URL & playback sync
+  // Web progressive audio streaming via short-lived signed stream URL (HTTP 206 Range ready)
   useEffect(() => {
     if (isNativeAndroid()) return
 
@@ -236,32 +236,16 @@ export function useAudioPlayer() {
       revokeObjectUrl()
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: true, error: null })
 
-      const token = getStoredToken() || useAuthStore.getState().token || ''
-      const streamEndpoint = getStreamUrl(trackId)
       ;(async () => {
         try {
-          if (!streamEndpoint) {
+          const signedUrl = await getAuthenticatedStreamUrl(trackId)
+          if (controller.signal.aborted || loadedTrackIdRef.current !== trackId) return
+          const streamUrl = signedUrl || getStreamUrl(trackId)
+          if (!streamUrl) {
             throw new Error('Backend unavailable. Please check your internet connection.')
           }
-          const response = await fetch(streamEndpoint, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-            signal: controller.signal,
-          })
-          if (!response.ok) {
-            throw new Error(
-              response.status === 401
-                ? 'Session expired. Please sign in again.'
-                : 'Unable to stream this track. Check your connection or audio format.',
-            )
-          }
 
-          const blob = await response.blob()
-          if (controller.signal.aborted || loadedTrackIdRef.current !== trackId) return
-
-          const objectUrl = URL.createObjectURL(blob)
-          revokeObjectUrl()
-          objectUrlRef.current = objectUrl
-          audio.src = objectUrl
+          audio.src = streamUrl
           audio.load()
 
           if (usePlayerStore.getState().isPlaying) {

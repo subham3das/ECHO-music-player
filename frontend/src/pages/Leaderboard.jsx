@@ -7,10 +7,12 @@ import { useAuth } from '../hooks/useAuth'
 import * as songService from '../services/songService.js'
 import { cn } from '../utils/cn'
 
+let leaderboardCache = null
+
 export function Leaderboard() {
   const { user } = useAuth()
-  const [uploaders, setUploaders] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [uploaders, setUploaders] = useState(() => leaderboardCache || [])
+  const [isLoading, setIsLoading] = useState(!leaderboardCache)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -18,7 +20,11 @@ export function Leaderboard() {
     songService
       .getTopUploaders(50)
       .then((rows) => {
-        if (active) setUploaders(rows || [])
+        if (active) {
+          const nextRows = rows || []
+          leaderboardCache = nextRows
+          setUploaders(nextRows)
+        }
       })
       .catch((err) => {
         if (active) {

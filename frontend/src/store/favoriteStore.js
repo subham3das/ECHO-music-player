@@ -6,6 +6,7 @@ import { isExternalTrack } from '../utils/trackSource.js'
 const desiredFavoriteState = new Map()
 const activeFavoriteWorkers = new Map()
 const rollbackSnapshots = new Map()
+let inFlightFavoritesFetch = null
 
 function getItemId(item) {
   return item?.id || item?._id
@@ -140,17 +141,24 @@ export const useFavoriteStore = create((set, get) => {
     getFavorites: async () => get().fetchFavorites(),
 
     fetchFavorites: async () => {
-      set({ isLoading: true, error: null })
-      try {
-        const rows = await favoriteService.getFavorites()
-        const items = (rows || []).map(normalizeFavoriteRow).filter(Boolean)
-        set({ favorites: items, isLoading: false, hasLoaded: true })
-        return items
-      } catch (error) {
-        const message = getErrorMessage(error, 'Failed to load favorites.')
-        set({ isLoading: false, error: message })
-        throw error
-      }
+      if (inFlightFavoritesFetch) return inFlightFavoritesFetch
+      set({ isLoading: !get().hasLoaded, error: null })
+      inFlightFavoritesFetch = favoriteService
+        .getFavorites()
+        .then((rows) => {
+          const items = (rows || []).map(normalizeFavoriteRow).filter(Boolean)
+          set({ favorites: items, isLoading: false, hasLoaded: true })
+          return items
+        })
+        .catch((error) => {
+          const message = getErrorMessage(error, 'Failed to load favorites.')
+          set({ isLoading: false, error: message })
+          throw error
+        })
+        .finally(() => {
+          inFlightFavoritesFetch = null
+        })
+      return inFlightFavoritesFetch
     },
 
     addFavorite: async (trackOrId) => {

@@ -142,15 +142,10 @@ export function TrackCard({
   const showPauseIcon = isSelected && isPlaying
 
   return (
-    <motion.article
-      layout
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.18 }}
+    <article
       onClick={() => onPlay?.(track)}
       className={cn(
-        'group relative w-full min-w-0 cursor-pointer rounded-2xl echo-glass transition-colors hover:border-echo-text/20 select-none',
+        'group relative w-full min-w-0 cursor-pointer rounded-2xl echo-glass transition-colors duration-150 hover:border-echo-text/20 select-none',
         menuOpen && 'z-40',
         isSelected && 'border-echo-primary/50 bg-echo-primary/10',
         isList
@@ -430,6 +425,6 @@ export function TrackCard({
           </div>
         </div>
       </div>
-    </motion.article>
+    </article>
   )
 }

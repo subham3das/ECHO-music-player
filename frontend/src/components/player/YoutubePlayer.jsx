@@ -195,9 +195,9 @@ export function YoutubePlayer() {
       })
   }, [isYoutubeActive, targetVideoId])
 
-  // Progress polling
+  // Progress polling (runs only while YouTube playback is actively playing)
   useEffect(() => {
-    if (progressTimerRef.current) return undefined
+    if (!isYoutubeActive || !isPlaying) return undefined
 
     progressTimerRef.current = setInterval(() => {
       const player = ytPlayerRef.current
@@ -235,7 +235,7 @@ export function YoutubePlayer() {
         progressTimerRef.current = null
       }
     }
-  }, [])
+  }, [isYoutubeActive, isPlaying])
 
   // Play / Pause control
   useEffect(() => {
@@ -356,7 +356,7 @@ export function YoutubePlayer() {
         className={cn(
           'h-full w-full',
           showVideoBackdrop &&
-            'absolute left-1/2 top-1/2 h-[max(100vh,56.25vw)] w-[max(100vw,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-110 blur-xl',
+            'absolute left-1/2 top-1/2 h-[max(100vh,56.25vw)] w-[max(100vw,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-110 transform-gpu blur-xl will-change-transform',
         )}
       >
         <div ref={hostRef} className="h-full w-full" />

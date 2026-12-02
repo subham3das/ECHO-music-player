@@ -5,6 +5,7 @@ import { getErrorMessage } from '../utils/errors.js'
 const desiredLibraryState = new Map()
 const activeLibraryWorkers = new Map()
 const rollbackLibrarySnapshots = new Map()
+let inFlightDefaultLibraryFetch = null
 
 function getTrackId(track) {
   return typeof track === 'string' ? track : track?.id || track?._id
@@ -136,16 +137,27 @@ export const useLibraryStore = create((set, get) => {
       }),
 
     fetchLibrary: async (params = {}) => {
-      set({ isLoading: true, error: null })
-      try {
-        const tracks = await libraryService.getLibrary(params)
-        set({ tracks: tracks || [], hasLoaded: true, isLoading: false })
-        return tracks || []
-      } catch (error) {
-        const message = getErrorMessage(error, 'Failed to load library.')
-        set({ isLoading: false, error: message })
-        throw error
+      const hasParams = Object.keys(params || {}).length > 0
+      if (!hasParams && inFlightDefaultLibraryFetch) {
+        return inFlightDefaultLibraryFetch
       }
+      set({ isLoading: !get().hasLoaded, error: null })
+      const promise = libraryService
+        .getLibrary(params)
+        .then((tracks) => {
+          set({ tracks: tracks || [], hasLoaded: true, isLoading: false })
+          return tracks || []
+        })
+        .catch((error) => {
+          const message = getErrorMessage(error, 'Failed to load library.')
+          set({ isLoading: false, error: message })
+          throw error
+        })
+        .finally(() => {
+          if (!hasParams) inFlightDefaultLibraryFetch = null
+        })
+      if (!hasParams) inFlightDefaultLibraryFetch = promise
+      return promise
     },
 
     toggleLibrary: (songOrId) => {
