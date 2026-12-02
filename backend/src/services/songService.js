@@ -39,6 +39,28 @@ function escapeRegex(value) {
 }
 
 const UPLOADED_SOURCE_TYPES = { $in: ['uploaded', 'upload'] }
+const EXTERNAL_SOURCE_TYPES = { $in: ['external', 'youtube'] }
+const GLOBAL_SHOWCASE_FILTER = {
+  $or: [
+    { sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' },
+    { sourceType: EXTERNAL_SOURCE_TYPES },
+  ],
+}
+
+function dedupeShowcaseDocs(docs = [], limit = 8) {
+  const seen = new Set()
+  const out = []
+  for (const doc of docs) {
+    if (!doc?._id) continue
+    const isExt = doc.sourceType === 'external' || doc.sourceType === 'youtube' || Boolean(doc.youtubeId)
+    const key = isExt && doc.youtubeId ? `yt:${doc.youtubeId}` : doc._id.toString()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(doc)
+    if (out.length >= limit) break
+  }
+  return out
+}
 
 const INVALID_ARTIST_VALUES = new Set([
   '',
@@ -554,36 +576,66 @@ export async function recordSongPlay(songId, userId, durationPlayed = 0) {
 export async function getHomeFeedForUser(userId) {
   const user = await User.findById(userId).select('librarySongs').lean()
   const libraryIds = (user?.librarySongs || []).map((id) => id.toString())
+  const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
 
-  const [historyRows, libraryDocs, popularDocs, newUploadDocs, globalPool, earlyContributors] =
-    await Promise.all([
-      ListeningHistory.find({ user: userId })
-        .sort({ playedAt: -1 })
-        .limit(30)
-        .populate({
-          path: 'song',
-          populate: { path: 'uploadedBy', select: 'name avatar' },
-        }),
-      libraryIds.length > 0
-        ? Song.find({ _id: { $in: libraryIds }, sourceType: UPLOADED_SOURCE_TYPES })
-            .populate('uploadedBy', 'name avatar')
-            .sort({ createdAt: -1 })
-            .limit(12)
-        : [],
-      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
-        .populate('uploadedBy', 'name avatar')
-        .sort({ playCount: -1, createdAt: -1 })
-        .limit(8),
-      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
-        .populate('uploadedBy', 'name avatar')
-        .sort({ createdAt: -1 })
-        .limit(8),
-      Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
-        .populate('uploadedBy', 'name avatar')
-        .sort({ playCount: -1, createdAt: -1 })
-        .limit(24),
-      getTopUploadersLeaderboard(6),
-    ])
+  const [
+    historyRows,
+    recentTrendingStats,
+    libraryDocs,
+    popularUploadedDocs,
+    allMostPlayedRaw,
+    newUploadDocs,
+    communityLinksRaw,
+    globalPool,
+    earlyContributors,
+  ] = await Promise.all([
+    ListeningHistory.find({ user: userId })
+      .sort({ playedAt: -1 })
+      .limit(30)
+      .populate({
+        path: 'song',
+        populate: [
+          { path: 'uploadedBy', select: 'name avatar' },
+          { path: 'sharedBy', select: 'name avatar' },
+        ],
+      }),
+    ListeningHistory.aggregate([
+      { $match: { playedAt: { $gte: since } } },
+      { $group: { _id: '$song', recentPlays: { $sum: 1 } } },
+      { $sort: { recentPlays: -1 } },
+      { $limit: 30 },
+    ]),
+    libraryIds.length > 0
+      ? Song.find({ _id: { $in: libraryIds }, sourceType: UPLOADED_SOURCE_TYPES })
+          .populate('uploadedBy', 'name avatar')
+          .sort({ createdAt: -1 })
+          .limit(12)
+      : [],
+    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+      .populate('uploadedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(8),
+    Song.find(GLOBAL_SHOWCASE_FILTER)
+      .populate('uploadedBy', 'name avatar')
+      .populate('sharedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(24),
+    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
+      .limit(8),
+    Song.find({ sourceType: EXTERNAL_SOURCE_TYPES })
+      .populate('sharedBy', 'name avatar')
+      .populate('uploadedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(24),
+    Song.find(GLOBAL_SHOWCASE_FILTER)
+      .populate('uploadedBy', 'name avatar')
+      .populate('sharedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(32),
+    getTopUploadersLeaderboard(6),
+  ])
 
   const recentSeen = new Set()
   const recentDocs = []
@@ -597,9 +649,39 @@ export async function getHomeFeedForUser(userId) {
     if (recentDocs.length >= 8) break
   }
 
+  const recentTrendingIds = recentTrendingStats.map((r) => r._id)
+  const recentPlayWeight = new Map(
+    recentTrendingStats.map((r) => [r._id.toString(), r.recentPlays]),
+  )
+  const recentTrendingSongs =
+    recentTrendingIds.length > 0
+      ? await Song.find({ ...GLOBAL_SHOWCASE_FILTER, _id: { $in: recentTrendingIds } })
+          .populate('uploadedBy', 'name avatar')
+          .populate('sharedBy', 'name avatar')
+      : []
+
+  const trendingMergedMap = new Map()
+  for (const s of [...recentTrendingSongs, ...allMostPlayedRaw]) {
+    if (s?._id) trendingMergedMap.set(s._id.toString(), s)
+  }
+  const trendingAllSorted = Array.from(trendingMergedMap.values()).sort((a, b) => {
+    const scoreA = (recentPlayWeight.get(a._id.toString()) || 0) * 3 + (a.playCount || 0)
+    const scoreB = (recentPlayWeight.get(b._id.toString()) || 0) * 3 + (b.playCount || 0)
+    if (scoreB !== scoreA) return scoreB - scoreA
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  })
+
+  const mostPlayedDocs = dedupeShowcaseDocs(allMostPlayedRaw, 8)
+  const trendingDocs = dedupeShowcaseDocs(trendingAllSorted, 8)
+  const communityLinkDocs = dedupeShowcaseDocs(communityLinksRaw, 8)
+  const spotlightDoc = mostPlayedDocs[0] || trendingDocs[0] || newUploadDocs[0] || null
+
   const favoriteArtists = new Set(recentDocs.map((s) => (s.artist || '').toLowerCase()).filter(Boolean))
-  const recommendedDocs = globalPool
-    .filter((doc) => !libraryIds.includes(doc._id.toString()))
+  const recommendedPool = dedupeShowcaseDocs(
+    globalPool.filter((doc) => !libraryIds.includes(doc._id.toString())),
+    24,
+  )
+  const recommendedDocs = recommendedPool
     .sort((a, b) => {
       const aArtistMatch = favoriteArtists.has((a.artist || '').toLowerCase()) ? 1 : 0
       const bArtistMatch = favoriteArtists.has((b.artist || '').toLowerCase()) ? 1 : 0
@@ -610,26 +692,33 @@ export async function getHomeFeedForUser(userId) {
 
   const uniqueMap = new Map()
   for (const doc of [
+    spotlightDoc,
     ...recentDocs,
     ...libraryDocs,
-    ...popularDocs,
+    ...popularUploadedDocs,
+    ...mostPlayedDocs,
+    ...trendingDocs,
+    ...communityLinkDocs,
     ...newUploadDocs,
     ...recommendedDocs,
   ]) {
-    uniqueMap.set(doc._id.toString(), doc)
+    if (doc?._id) uniqueMap.set(doc._id.toString(), doc)
   }
 
   const hydratedAll = await hydrateSongs(Array.from(uniqueMap.values()), userId)
   const byId = new Map(hydratedAll.map((item) => [item._id, item]))
 
   return {
+    mostPlayedSpotlight: spotlightDoc ? byId.get(spotlightDoc._id.toString()) || null : null,
     recentlyPlayed: recentDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
-    trending: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    mostPlayed: mostPlayedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    trending: trendingDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    communityLinks: communityLinkDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     newUploads: newUploadDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     earlyContributors,
     recommended: recommendedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     library: libraryDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
-    popular: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    popular: popularUploadedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
   }
 }
 
