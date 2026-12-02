@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import { CheckCircle2, Download, Link2, ListMusic, Pause, Play } from 'lucide-react'
+import { CheckCircle2, Link2, ListMusic } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { useYoutubeStore } from '../../store/youtubeStore.js'
-import { isNativeAndroid } from '../../utils/nativeBridge.js'
 import { detectYoutubeUrlType, validateYoutubeUrl } from '../../utils/youtube.js'
 import { Button, ErrorMessage, Input, Modal, ProgressBar, Tabs } from '../ui'
 
@@ -15,9 +14,6 @@ const MODE_TABS = [
 
 export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' }) {
   const saveTrack = useYoutubeStore((state) => state.saveTrack)
-  const downloadAndSyncTrack = useYoutubeStore((state) => state.downloadAndSyncTrack)
-  const pauseDownload = useYoutubeStore((state) => state.pauseDownload)
-  const resumeDownload = useYoutubeStore((state) => state.resumeDownload)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const toast = useToast()
 
@@ -27,7 +23,6 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
     (initialUrl && detectYoutubeUrlType(initialUrl) === 'playlist' ? 'playlist' : 'single')
   const [submitError, setSubmitError] = useState(null)
   const [importSummary, setImportSummary] = useState(null)
-  const [downloadStatus, setDownloadStatus] = useState(null)
 
   const {
     register,
@@ -55,7 +50,6 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
     if (isSubmitting) return
     setSubmitError(null)
     setImportSummary(null)
-    setDownloadStatus(null)
     setManualMode(null)
     onClose()
   }
@@ -63,24 +57,16 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
   const onSubmit = async (values) => {
     setSubmitError(null)
     setImportSummary(null)
-    setDownloadStatus({ state: 'PROCESSING', label: 'Preparing download', progress: 5 })
 
     try {
-      const result =
-        mode === 'single'
-          ? await downloadAndSyncTrack(
-              {
-                url: values.url.trim(),
-                mode,
-                ...(values.title.trim() ? { title: values.title.trim() } : {}),
-                ...(values.channel.trim() ? { artist: values.channel.trim(), channel: values.channel.trim() } : {}),
-              },
-              (status) => setDownloadStatus(status),
-            )
-          : await saveTrack({
-              url: values.url.trim(),
-              mode,
-            })
+      const result = await saveTrack({
+        url: values.url.trim(),
+        mode,
+        ...(mode === 'single' && values.title.trim() ? { title: values.title.trim() } : {}),
+        ...(mode === 'single' && values.channel.trim()
+          ? { artist: values.channel.trim(), channel: values.channel.trim() }
+          : {}),
+      })
 
       await fetchLibrary().catch(() => {})
 
@@ -108,26 +94,22 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
         artist: result.track?.artist || '',
         duplicate: Boolean(result.duplicate),
       })
-      toast.success('Added to Library', result.track?.title || 'Saved')
+      toast.success(
+        result.duplicate ? 'Already in Library' : 'Added to Library',
+        result.track?.title || 'Saved',
+      )
       onSuccess?.(result)
     } catch (error) {
-      setDownloadStatus({ state: 'FAILED', label: 'Failed', progress: 0 })
-      setSubmitError(error?.message || 'Failed to download YouTube song.')
+      setSubmitError(error?.message || 'Failed to save YouTube link.')
     }
   }
-
-  const isNativeSingleDownloading = isNativeAndroid() && mode === 'single' && isSubmitting && downloadStatus
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
       title={mode === 'playlist' ? 'Import YouTube Playlist' : 'Add Song from YouTube'}
-      description={
-        isNativeAndroid()
-          ? 'Downloads audio directly onto your device and syncs metadata to your Echo library.'
-          : 'Paste a link and Echo extracts cleaned song metadata directly into your library.'
-      }
+      description="Save YouTube metadata to your personal library for in-app playback only."
       footer={
         importSummary ? (
           <Button onClick={handleClose}>Done</Button>
@@ -137,13 +119,7 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
               Cancel
             </Button>
             <Button type="submit" form="echo-youtube-form" isLoading={isSubmitting}>
-              {isSubmitting
-                ? downloadStatus?.label || 'Preparing download'
-                : mode === 'playlist'
-                  ? 'Import songs'
-                  : isNativeAndroid()
-                    ? 'Download song'
-                    : 'Save song'}
+              {isSubmitting ? 'Saving...' : mode === 'playlist' ? 'Import playlist' : 'Save link'}
             </Button>
           </>
         )
@@ -158,7 +134,6 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
               setManualMode(next)
               setSubmitError(null)
               setImportSummary(null)
-              setDownloadStatus(null)
             }
           }}
         />
@@ -186,13 +161,12 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
             <div className="space-y-2 rounded-2xl border border-echo-secondary/35 bg-echo-secondary/10 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-echo-secondary">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Added to Library</span>
+                <span>{importSummary.duplicate ? 'Already in Library' : 'Added to Library'}</span>
               </div>
               <p className="truncate text-sm font-medium text-echo-text">{importSummary.title}</p>
               {importSummary.artist && (
                 <p className="truncate text-xs text-echo-muted">{importSummary.artist}</p>
               )}
-              <ProgressBar value={100} max={100} color="secondary" size="sm" />
             </div>
           )
         ) : (
@@ -215,7 +189,7 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
               hint={
                 detectedType
                   ? `Detected: ${detectedType === 'playlist' ? 'YouTube Playlist' : 'Single Video'}`
-                  : 'Supports youtube.com/watch, youtu.be, and youtube.com/playlist'
+                  : 'Plays inside Echo when the app is open in foreground'
               }
               leftIcon={<Link2 className="h-4 w-4" />}
               disabled={isSubmitting}
@@ -229,45 +203,6 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
               })}
             />
 
-            {isSubmitting && downloadStatus && (
-              <div className="space-y-2 rounded-xl border border-echo-border bg-echo-surface/60 p-3">
-                <div className="flex items-center justify-between gap-2 text-xs font-medium text-echo-text">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Download className="h-3.5 w-3.5 text-echo-primary" />
-                    <span>{downloadStatus.label}</span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {isNativeSingleDownloading &&
-                      downloadStatus.youtubeId &&
-                      (downloadStatus.state === 'DOWNLOADING' || downloadStatus.state === 'PAUSED') && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadStatus.state === 'PAUSED'
-                              ? resumeDownload(downloadStatus.youtubeId)
-                              : pauseDownload(downloadStatus.youtubeId)
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-echo-border px-2 py-0.5 text-[11px] text-echo-text hover:bg-[var(--echo-hover)]"
-                        >
-                          {downloadStatus.state === 'PAUSED' ? (
-                            <>
-                              <Play className="h-3 w-3" />
-                              Resume
-                            </>
-                          ) : (
-                            <>
-                              <Pause className="h-3 w-3" />
-                              Pause
-                            </>
-                          )}
-                        </button>
-                      )}
-                  </div>
-                </div>
-                <ProgressBar value={downloadStatus.progress || 5} color="primary" size="sm" />
-              </div>
-            )}
-
             {mode === 'single' && (
               <>
                 <Input
@@ -279,7 +214,7 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
                 />
 
                 <Input
-                  label="Channel (optional)"
+                  label="Artist (optional)"
                   placeholder="Auto-fetched if left blank"
                   disabled={isSubmitting}
                   error={errors.channel?.message}

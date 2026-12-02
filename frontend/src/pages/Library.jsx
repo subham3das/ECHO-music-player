@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowUpToLine,
+  BookmarkMinus,
   ChevronLeft,
+  Compass,
   Heart,
+  Info,
   ListMusic,
   ListPlus,
   MoreHorizontal,
@@ -33,6 +36,7 @@ import {
   Tabs,
 } from '../components/ui'
 import { ROUTES } from '../constants/routes'
+import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
@@ -87,14 +91,17 @@ function EqualizerIndicator({ isPlaying }) {
 function LibraryTrackRow({
   track,
   index,
+  currentUserId,
   isSelected,
   isPlaying,
   isLiked,
   onPlay,
+  onViewDetails,
   onPlayNext,
   onAddToQueue,
   onToggleFavorite,
   onAddToPlaylist,
+  onRemoveFromLibrary,
   onEdit,
   onDelete,
 }) {
@@ -114,7 +121,11 @@ function LibraryTrackRow({
   }, [menuOpen])
 
   const rowNumber = String(index + 1).padStart(2, '0')
-  const durationLabel = track.duration > 0 ? formatDuration(track.duration) : 'YT'
+  const isYoutube = track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
+  const durationLabel = track.duration > 0 ? formatDuration(track.duration) : isYoutube ? 'YT' : '0:00'
+  const uploaderId = track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
+  const uploaderName = typeof track.uploadedBy === 'object' ? track.uploadedBy?.name : ''
+  const isUploader = Boolean(currentUserId && uploaderId && String(uploaderId) === String(currentUserId))
 
   return (
     <div
@@ -144,11 +155,19 @@ function LibraryTrackRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold leading-snug text-echo-text">
-          {track.title}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="truncate text-[15px] font-semibold leading-snug text-echo-text">
+            {track.title}
+          </p>
+          {isYoutube && (
+            <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
+              YouTube
+            </span>
+          )}
+        </div>
         <p className="mt-0.5 truncate text-xs text-echo-muted">
           {track.artist || 'Unknown Artist'} · {durationLabel}
+          {!isYoutube && uploaderName ? ` · Uploaded to Echo by ${uploaderName}` : ''}
         </p>
       </div>
 
@@ -158,7 +177,7 @@ function LibraryTrackRow({
           onClick={() => {
             if (!menuOpen && menuRef.current) {
               const rect = menuRef.current.getBoundingClientRect()
-              setOpenUpward(window.innerHeight - rect.bottom < 220)
+              setOpenUpward(window.innerHeight - rect.bottom < 260)
             }
             setMenuOpen((prev) => !prev)
           }}
@@ -172,7 +191,7 @@ function LibraryTrackRow({
         {menuOpen && (
           <div
             className={cn(
-              'absolute right-0 z-50 w-48 rounded-xl border border-echo-border bg-echo-surface p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60',
+              'absolute right-0 z-50 w-52 rounded-xl border border-echo-border bg-echo-surface p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60',
               openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             )}
           >
@@ -186,6 +205,17 @@ function LibraryTrackRow({
             >
               <Play className="h-3.5 w-3.5 text-echo-primary" />
               <span>{isSelected && isPlaying ? 'Pause' : 'Play now'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false)
+                onViewDetails(track)
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)]"
+            >
+              <Info className="h-3.5 w-3.5 text-echo-secondary" />
+              <span>Song details</span>
             </button>
             <button
               type="button"
@@ -231,28 +261,43 @@ function LibraryTrackRow({
               <ListMusic className="h-3.5 w-3.5 text-echo-primary" />
               <span>Add to Playlist</span>
             </button>
+            {isUploader && !isYoutube && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onEdit(track)
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)]"
+              >
+                <Pencil className="h-3.5 w-3.5 text-echo-secondary" />
+                <span>Edit Details</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false)
-                onEdit(track)
+                onRemoveFromLibrary(track)
               }}
               className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)]"
             >
-              <Pencil className="h-3.5 w-3.5 text-echo-secondary" />
-              <span>Edit Details</span>
+              <BookmarkMinus className="h-3.5 w-3.5 text-echo-muted" />
+              <span>Remove from Library</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false)
-                onDelete(track)
-              }}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-highlight hover:bg-echo-highlight/10"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Delete track</span>
-            </button>
+            {isUploader && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onDelete(track)
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-highlight hover:bg-echo-highlight/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{isYoutube ? 'Delete link' : 'Delete upload'}</span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -262,11 +307,13 @@ function LibraryTrackRow({
 
 export function Library() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const tracks = useLibraryStore((state) => state.tracks)
   const isLoading = useLibraryStore((state) => state.isLoading)
   const error = useLibraryStore((state) => state.error)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const removeLibraryTrack = useLibraryStore((state) => state.removeTrack)
+  const removeFromLibrary = useLibraryStore((state) => state.removeFromLibrary)
 
   const deleteSong = useSongStore((state) => state.deleteSong)
   const favorites = useFavoriteStore((state) => state.favorites)
@@ -395,6 +442,16 @@ export function Library() {
     }
   }
 
+  const handleRemoveFromLibrary = async (track) => {
+    const id = track.id || track._id
+    try {
+      await removeFromLibrary(id)
+      toast.info('Removed from Library', `${track.title} removed from your library.`)
+    } catch {
+      toast.error('Remove failed', 'Unable to remove from library.')
+    }
+  }
+
   const confirmDelete = async () => {
     if (!trackToDelete) return
     const id = trackToDelete.id || trackToDelete._id
@@ -406,7 +463,7 @@ export function Library() {
       if ((currentTrack?.id || currentTrack?._id) === id) {
         resetPlayer()
       }
-      toast.success('Track deleted', `${trackToDelete.title} was removed from your library.`)
+      toast.success('Song deleted', `${trackToDelete.title} was permanently removed.`)
       setTrackToDelete(null)
     } catch {
       toast.error('Delete failed', 'Unable to delete track.')
@@ -465,16 +522,25 @@ export function Library() {
 
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-xs font-medium text-echo-muted">
-            Library · {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} · Local &amp; YT
+            Library · {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} · Echo &amp; YT
           </p>
           <h1 className="truncate text-2xl font-bold tracking-tight text-echo-text sm:text-3xl">
             My Library
           </h1>
           <p className="truncate text-sm text-echo-muted underline decoration-echo-border underline-offset-4">
-            Personal Collection
+            Saved Echo Songs &amp; Links
           </p>
 
           <div className="flex items-center gap-2 pt-2">
+            <Link
+              to={ROUTES.BROWSE}
+              aria-label="Browse community songs"
+              title="Browse Songs"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-echo-text transition-colors hover:bg-[var(--echo-hover)]"
+            >
+              <Compass className="h-4 w-4" />
+            </Link>
+
             <button
               type="button"
               onClick={() => setIsYoutubeModalOpen(true)}
@@ -577,15 +643,20 @@ export function Library() {
           <p className="mt-1 max-w-sm text-sm text-echo-muted">
             {search || selectedArtist
               ? 'Try clearing your search or selecting another artist.'
-              : 'Upload an audio file or save a YouTube music link to start building Echo.'}
+              : 'Browse community Echo songs, upload an audio file, or save a YouTube link.'}
           </p>
           {!search && !selectedArtist && (
             <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              <Link to={ROUTES.BROWSE}>
+                <Button leftIcon={<Compass className="h-4 w-4" />}>Browse Songs</Button>
+              </Link>
               <Link to={ROUTES.UPLOAD}>
-                <Button leftIcon={<Upload className="h-4 w-4" />}>Upload audio</Button>
+                <Button variant="secondary" leftIcon={<Upload className="h-4 w-4" />}>
+                  Upload audio
+                </Button>
               </Link>
               <Button
-                variant="secondary"
+                variant="outline"
                 leftIcon={<Plus className="h-4 w-4" />}
                 onClick={() => setIsYoutubeModalOpen(true)}
               >
@@ -603,14 +674,17 @@ export function Library() {
                 key={`${track.type}-${id}`}
                 track={track}
                 index={idx}
+                currentUserId={user?.id}
                 isSelected={(currentTrack?.id || currentTrack?._id) === id}
                 isPlaying={isPlaying}
                 isLiked={favoriteIds.has(id)}
                 onPlay={handlePlay}
+                onViewDetails={(item) => navigate(`${ROUTES.SONG_DETAIL}/${item.id || item._id}`)}
                 onPlayNext={handlePlayNext}
                 onAddToQueue={handleAddToQueue}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToPlaylist={setTrackForPlaylist}
+                onRemoveFromLibrary={handleRemoveFromLibrary}
                 onEdit={setSongToEdit}
                 onDelete={setTrackToDelete}
               />
@@ -640,8 +714,8 @@ export function Library() {
       <Modal
         isOpen={Boolean(trackToDelete)}
         onClose={() => !isDeleting && setTrackToDelete(null)}
-        title="Delete track?"
-        description="This permanently removes the track from your Echo library."
+        title="Delete uploaded song?"
+        description="This permanently removes the song file from Echo for all listeners."
         footer={
           <>
             <Button

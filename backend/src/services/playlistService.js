@@ -1,9 +1,14 @@
 import { Playlist } from '../models/Playlist.js'
 import { Song } from '../models/Song.js'
 import '../models/YoutubeTrack.js'
-import { findOwnedDocument } from '../utils/ownership.js'
+import { ApiError } from '../utils/ApiError.js'
+import { assertValidObjectId, findOwnedDocument } from '../utils/ownership.js'
+import { canUserReadSong } from '../utils/songPresenter.js'
 
-const PLAYLIST_POPULATE = ['songs', 'youtubeTracks']
+const PLAYLIST_POPULATE = [
+  { path: 'songs', populate: { path: 'uploadedBy', select: 'name avatar' } },
+  'youtubeTracks',
+]
 
 const PLAYLIST_OWNERSHIP_OPTS = {
   label: 'Playlist',
@@ -49,12 +54,14 @@ export async function deletePlaylistForUser(playlistId, userId) {
 
 export async function addSongToPlaylist(playlistId, songId, userId) {
   const playlist = await findOwnedDocument(Playlist, playlistId, userId, PLAYLIST_OWNERSHIP_OPTS)
-  const song = await findOwnedDocument(Song, songId, userId, {
-    label: 'Song',
-    ownerField: 'uploadedBy',
-    notFoundCode: 'SONG_NOT_FOUND',
-    forbiddenMessage: 'Not authorized to add this song',
-  })
+  assertValidObjectId(songId, 'song')
+  const song = await Song.findById(songId)
+  if (!song) {
+    throw new ApiError(404, 'Song not found', 'SONG_NOT_FOUND')
+  }
+  if (!canUserReadSong(song, userId)) {
+    throw new ApiError(403, 'Not authorized to add this song', 'FORBIDDEN')
+  }
 
   await Playlist.updateOne(
     { _id: playlist._id },
@@ -66,12 +73,7 @@ export async function addSongToPlaylist(playlistId, songId, userId) {
 
 export async function removeSongFromPlaylist(playlistId, songId, userId) {
   const playlist = await findOwnedDocument(Playlist, playlistId, userId, PLAYLIST_OWNERSHIP_OPTS)
-  await findOwnedDocument(Song, songId, userId, {
-    label: 'Song',
-    ownerField: 'uploadedBy',
-    notFoundCode: 'SONG_NOT_FOUND',
-    forbiddenMessage: 'Not authorized to modify this song',
-  })
+  assertValidObjectId(songId, 'song')
 
   await Playlist.updateOne(
     { _id: playlist._id },

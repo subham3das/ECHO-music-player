@@ -15,9 +15,9 @@ import {
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
 import { useFavoriteStore } from '../store/favoriteStore.js'
+import { useLibraryStore } from '../store/libraryStore.js'
 import { normalizePlayerTrack, usePlayerStore } from '../store/playerStore.js'
 import { usePlaylistStore } from '../store/playlistStore.js'
-import { useSongStore } from '../store/songStore.js'
 import { useYoutubeStore } from '../store/youtubeStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
 import { formatDuration } from '../utils/format'
@@ -40,8 +40,8 @@ export function PlaylistDetail() {
   const addSong = usePlaylistStore((state) => state.addSong)
   const removeSong = usePlaylistStore((state) => state.removeSong)
 
-  const allSongs = useSongStore((state) => state.songs)
-  const fetchSongs = useSongStore((state) => state.fetchSongs)
+  const allLibrarySongs = useLibraryStore((state) => state.tracks)
+  const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const allYoutubeTracks = useYoutubeStore((state) => state.tracks)
   const fetchYoutubeTracks = useYoutubeStore((state) => state.fetchTracks)
   const fetchFavorites = useFavoriteStore((state) => state.fetchFavorites)
@@ -63,10 +63,10 @@ export function PlaylistDetail() {
 
   useEffect(() => {
     if (id) fetchPlaylist(id).catch(() => {})
-    fetchSongs({ limit: 100 }).catch(() => {})
+    fetchLibrary().catch(() => {})
     fetchYoutubeTracks().catch(() => {})
     if (!hasLoadedFavorites) fetchFavorites().catch(() => {})
-  }, [id, fetchPlaylist, fetchSongs, fetchYoutubeTracks, fetchFavorites, hasLoadedFavorites])
+  }, [id, fetchPlaylist, fetchLibrary, fetchYoutubeTracks, fetchFavorites, hasLoadedFavorites])
 
   const playlistItems = useMemo(() => {
     const raw = [...(currentPlaylist?.songs || []), ...(currentPlaylist?.youtubeTracks || [])]
@@ -83,8 +83,10 @@ export function PlaylistDetail() {
 
   const availableSongsToAdd = useMemo(() => {
     const existingIds = new Set(playlistItems.map((s) => s._id))
-    return allSongs.filter((song) => song.sourceType !== 'youtube' && !existingIds.has(song._id))
-  }, [allSongs, playlistItems])
+    return allLibrarySongs.filter(
+      (song) => song.sourceType !== 'youtube' && !existingIds.has(song._id || song.id),
+    )
+  }, [allLibrarySongs, playlistItems])
 
   const availableYoutubeToAdd = useMemo(() => {
     const existingIds = new Set(playlistItems.map((t) => t._id))

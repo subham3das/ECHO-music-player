@@ -1,0 +1,117 @@
+import { useEffect, useState } from 'react'
+import { Trophy, Upload } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Avatar, Button, Card, ErrorMessage, PageHeader, Skeleton } from '../components/ui'
+import { ROUTES } from '../constants/routes'
+import { useAuth } from '../hooks/useAuth'
+import * as songService from '../services/songService.js'
+import { cn } from '../utils/cn'
+
+export function Leaderboard() {
+  const { user } = useAuth()
+  const [uploaders, setUploaders] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    songService
+      .getTopUploaders(50)
+      .then((rows) => {
+        if (active) setUploaders(rows || [])
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err?.response?.data?.message || err?.message || 'Failed to load Top Uploaders.')
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <section className="mx-auto max-w-3xl min-w-0 space-y-6">
+      <PageHeader
+        title="Top Uploaders"
+        description="Community members ranked by the number of songs uploaded to Echo."
+        actions={
+          <Link to={ROUTES.UPLOAD}>
+            <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
+          </Link>
+        }
+      />
+
+      <ErrorMessage message={error} />
+
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : uploaders.length === 0 ? (
+        <Card variant="glass" className="flex flex-col items-center justify-center py-14 text-center">
+          <Trophy className="h-10 w-10 text-echo-muted" />
+          <h2 className="mt-4 text-lg font-semibold text-echo-text">No uploads yet</h2>
+          <p className="mt-1 max-w-sm text-sm text-echo-muted">
+            Upload audio tracks to Echo to appear on the Top Uploaders leaderboard.
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-2.5">
+          {uploaders.map((entry) => {
+            const isSelf = user?.id && entry.userId === user.id
+            return (
+              <Card
+                key={entry.userId}
+                variant="glass"
+                className={cn(
+                  'flex items-center justify-between gap-4 p-4',
+                  isSelf && 'border-echo-primary/45 bg-echo-primary/10',
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span
+                    className={cn(
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
+                      entry.rank === 1
+                        ? 'bg-echo-primary/20 text-echo-primary'
+                        : entry.rank === 2
+                          ? 'bg-echo-secondary/20 text-echo-secondary'
+                          : 'bg-echo-surface text-echo-muted',
+                    )}
+                  >
+                    {entry.rank}.
+                  </span>
+                  <Avatar name={entry.name} size="md" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-echo-text">
+                      {entry.name}
+                      {isSelf && (
+                        <span className="ml-2 text-xs font-medium text-echo-primary">(You)</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-echo-muted">
+                      {entry.songsUploaded} {entry.songsUploaded === 1 ? 'song uploaded' : 'songs uploaded'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-semibold tabular-nums text-echo-text">
+                    {entry.songsUploaded}
+                  </p>
+                  <p className="text-[11px] text-echo-muted">uploads</p>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -149,6 +149,17 @@ export function ExpandedPlayer() {
                 <p className="mt-1 truncate text-sm text-echo-muted">
                   {currentTrack.artist || 'Unknown Artist'}
                 </p>
+                {currentTrack.type === 'youtube' ? (
+                  <p className="mt-0.5 text-[11px] font-medium text-echo-highlight">
+                    YouTube · In-app foreground playback only
+                  </p>
+                ) : (
+                  currentTrack.uploadedBy?.name && (
+                    <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
+                      Uploaded to Echo by {currentTrack.uploadedBy.name}
+                    </p>
+                  )
+                )}
               </div>
 
               <button

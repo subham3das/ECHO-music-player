@@ -3,6 +3,7 @@ import { Song } from '../models/Song.js'
 import '../models/YoutubeTrack.js'
 import { ApiError } from '../utils/ApiError.js'
 import { assertValidObjectId } from '../utils/ownership.js'
+import { canUserReadSong } from '../utils/songPresenter.js'
 
 let indexesVerified = false
 
@@ -27,11 +28,11 @@ export async function addFavoriteForUser(userId, itemId) {
   assertValidObjectId(itemId, 'song')
   await ensurePartialFavoriteIndexes()
 
-  const song = await Song.findById(itemId)
+  const song = await Song.findById(itemId).populate('uploadedBy', 'name avatar')
   if (!song) {
     throw new ApiError(404, 'Track not found', 'SONG_NOT_FOUND')
   }
-  if (song.uploadedBy.toString() !== userId.toString()) {
+  if (!canUserReadSong(song, userId)) {
     throw new ApiError(403, 'Not authorized to favorite this song', 'FORBIDDEN')
   }
 
@@ -39,7 +40,7 @@ export async function addFavoriteForUser(userId, itemId) {
     { user: userId, song: song._id },
     { $setOnInsert: { user: userId, song: song._id } },
     { upsert: true, new: true },
-  ).populate('song')
+  ).populate({ path: 'song', populate: { path: 'uploadedBy', select: 'name avatar' } })
 }
 
 export async function removeFavoriteForUser(userId, itemId) {
@@ -54,7 +55,7 @@ export async function removeFavoriteForUser(userId, itemId) {
 export async function listUserFavorites(userId) {
   const rows = await Favorite.find({ user: userId })
     .sort({ createdAt: -1 })
-    .populate('song')
+    .populate({ path: 'song', populate: { path: 'uploadedBy', select: 'name avatar' } })
     .populate('youtubeTrack')
 
   return rows.filter((row) => Boolean(row.song || row.youtubeTrack))

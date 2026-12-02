@@ -16,7 +16,7 @@ export function useMediaSession() {
 
     const handleAction = (action, positionMs) => {
       const store = usePlayerStore.getState()
-      if (!store.currentTrack) return
+      if (!store.currentTrack || store.currentTrack.type !== 'audio') return
 
       if (action === 'play') {
         if (!store.isPlaying) store.play()
@@ -87,10 +87,10 @@ export function useMediaSession() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    const hasTrack = Boolean(currentTrack)
+    const isEchoAudio = Boolean(currentTrack && currentTrack.type === 'audio')
     const artworkUrl = resolveArtworkUrl(currentTrack)
     const title = currentTrack?.title || 'Echo'
-    const artist = currentTrack?.artist || currentTrack?.channel || 'Unknown Artist'
+    const artist = currentTrack?.artist || 'Unknown Artist'
     const album = currentTrack?.album || ''
     const durationSec = Number.isFinite(duration) && duration > 0 ? duration : 0
     const rawTime = usePlayerStore.getState().currentTime
@@ -98,7 +98,7 @@ export function useMediaSession() {
 
     const mediaSession = window.navigator?.mediaSession
     if (mediaSession) {
-      if (!hasTrack) {
+      if (!isEchoAudio) {
         mediaSession.metadata = null
         mediaSession.playbackState = 'none'
       } else {
@@ -125,7 +125,7 @@ export function useMediaSession() {
       }
     }
 
-    if (isNativeAndroid() && !hasTrack) {
+    if (isNativeAndroid() && !isEchoAudio) {
       getEchoMediaPlugin()?.stopService().catch(() => {})
     }
   }, [currentTrack, isPlaying, duration])

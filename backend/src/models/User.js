@@ -35,11 +35,19 @@ const userSchema = new mongoose.Schema(
       enum: ['user', 'admin'],
       default: 'user',
     },
+    librarySongs: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Song',
+      },
+    ],
   },
   {
     timestamps: true,
   },
 )
+
+userSchema.index({ librarySongs: 1 })
 
 userSchema.pre('save', async function hashPassword(next) {
   if (!this.isModified('password')) {

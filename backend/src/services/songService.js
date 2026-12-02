@@ -1,7 +1,18 @@
 import mongoose from 'mongoose'
 import { validateCoverSize } from '../middleware/uploadMiddleware.js'
+import { Favorite } from '../models/Favorite.js'
+import { ListeningHistory } from '../models/ListeningHistory.js'
+import { Playlist } from '../models/Playlist.js'
 import { Song } from '../models/Song.js'
+import { User } from '../models/User.js'
 import { ApiError } from '../utils/ApiError.js'
+import {
+  canUserReadSong,
+  getAddedByCountMap,
+  isSongUploader,
+  serializeSong,
+} from '../utils/songPresenter.js'
+import { recordListeningEvent } from './listeningHistoryService.js'
 import {
   extractAudioMetadata,
   generateFallbackArtwork,
@@ -37,6 +48,20 @@ async function cleanupUploadedFiles(audioFile, coverFile) {
   if (coverFile?.filename) {
     await deleteCoverArtwork(`uploads/covers/${coverFile.filename}`).catch(() => {})
   }
+}
+
+async function hydrateSongs(songDocs, userId) {
+  const user = userId ? await User.findById(userId).select('librarySongs').lean() : null
+  const librarySet = new Set((user?.librarySongs || []).map((id) => id.toString()))
+  const countsMap = await getAddedByCountMap(songDocs.map((song) => song._id))
+
+  return songDocs.map((song) => {
+    const id = song._id.toString()
+    return serializeSong(song, {
+      addedByCount: countsMap.get(id) ?? 0,
+      inLibrary: librarySet.has(id),
+    })
+  })
 }
 
 export async function createUploadedSong({
@@ -75,11 +100,12 @@ export async function createUploadedSong({
 
     const existing = await Song.findOne({
       uploadedBy: userId,
+      sourceType: 'upload',
       title: new RegExp(`^${escapeRegex(finalMeta.title)}$`, 'i'),
       artist: new RegExp(`^${escapeRegex(finalMeta.artist)}$`, 'i'),
     })
     if (existing) {
-      throw new ApiError(409, 'This song already exists in your library', 'DUPLICATE_SONG')
+      throw new ApiError(409, 'This song already exists in your uploads', 'DUPLICATE_SONG')
     }
 
     const stored = await uploadFile({
@@ -119,9 +145,14 @@ export async function createUploadedSong({
         fileSize: stored.size,
         mimeType: file.mimetype || 'audio/mpeg',
         uploadedBy: userId,
+        visibility: 'global',
+        sourceType: 'upload',
       })
 
-      return song
+      await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: song._id } })
+      await song.populate('uploadedBy', 'name avatar')
+
+      return serializeSong(song, { addedByCount: 1, inLibrary: true })
     } catch (error) {
       await deleteFile(stored.key).catch(() => {})
       if (uploadedCoverPath) {
@@ -144,7 +175,7 @@ export async function updateSongForUser({
 }) {
   try {
     validateCoverSize(coverFile)
-    const song = await getSongForUser(songId, userId)
+    const song = await getSongForUser(songId, userId, { requireOwner: true })
 
     const nextTitle =
       updates.title !== undefined && String(updates.title).trim()
@@ -211,7 +242,8 @@ export async function updateSongForUser({
       await deleteCoverArtwork(previousCover).catch(() => {})
     }
 
-    return song
+    await song.populate('uploadedBy', 'name avatar')
+    return serializeSong(song)
   } catch (error) {
     if (coverFile?.filename) {
       await deleteCoverArtwork(`uploads/covers/${coverFile.filename}`).catch(() => {})
@@ -237,10 +269,167 @@ export async function listUserSongs({ userId, search, artist, page = 1, limit = 
   }
 
   const [songs, total] = await Promise.all([
-    Song.find(filter).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
+    Song.find(filter)
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(safeLimit),
     Song.countDocuments(filter),
   ])
 
+  const hydrated = await hydrateSongs(songs, userId)
+
+  return {
+    songs: hydrated,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages: Math.ceil(total / safeLimit) || 1,
+    },
+  }
+}
+
+export async function getSongForUser(songId, userId, { requireOwner = false } = {}) {
+  if (!mongoose.isValidObjectId(songId)) {
+    throw new ApiError(400, 'Invalid song ID', 'INVALID_ID')
+  }
+
+  const song = await Song.findById(songId).populate('uploadedBy', 'name avatar')
+  if (!song) {
+    throw new ApiError(404, 'Song not found', 'SONG_NOT_FOUND')
+  }
+
+  const allowed = requireOwner
+    ? isSongUploader(song, userId)
+    : canUserReadSong(song, userId)
+
+  if (!allowed) {
+    throw new ApiError(403, 'Not authorized to access this song', 'FORBIDDEN')
+  }
+
+  return song
+}
+
+export async function getSongDetailsForUser(songId, userId) {
+  const song = await getSongForUser(songId, userId)
+  const [countsMap, inLibrary] = await Promise.all([
+    getAddedByCountMap([song._id]),
+    User.exists({ _id: userId, librarySongs: song._id }),
+  ])
+
+  return serializeSong(song, {
+    addedByCount: countsMap.get(song._id.toString()) ?? 0,
+    inLibrary: Boolean(inLibrary),
+  })
+}
+
+export async function browseGlobalSongs({
+  userId,
+  section = 'all',
+  search = '',
+  page = 1,
+  limit = 24,
+}) {
+  const baseFilter = { sourceType: 'upload', visibility: 'global' }
+  if (search?.trim()) {
+    const regex = new RegExp(escapeRegex(search.trim()), 'i')
+    baseFilter.$or = [{ title: regex }, { artist: regex }, { album: regex }]
+  }
+
+  const safeLimit = Math.min(60, Math.max(1, Number.parseInt(limit, 10) || 24))
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1)
+  const skip = (safePage - 1) * safeLimit
+
+  const computeTrendingDocs = async (take) => {
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+    const historyTop = await ListeningHistory.aggregate([
+      { $match: { playedAt: { $gte: since } } },
+      { $group: { _id: '$song', recentPlays: { $sum: 1 } } },
+      { $sort: { recentPlays: -1 } },
+      { $limit: take * 2 },
+    ])
+
+    const recentIds = historyTop.map((row) => row._id)
+    const recentPlayWeight = new Map(historyTop.map((row) => [row._id.toString(), row.recentPlays]))
+
+    const [recentHistorySongs, fallbackSongs] = await Promise.all([
+      recentIds.length > 0
+        ? Song.find({ ...baseFilter, _id: { $in: recentIds } }).populate('uploadedBy', 'name avatar')
+        : [],
+      Song.find(baseFilter)
+        .populate('uploadedBy', 'name avatar')
+        .sort({ playCount: -1, createdAt: -1 })
+        .limit(take),
+    ])
+
+    const combined = new Map()
+    for (const song of recentHistorySongs) {
+      combined.set(song._id.toString(), song)
+    }
+    for (const song of fallbackSongs) {
+      const key = song._id.toString()
+      if (!combined.has(key)) combined.set(key, song)
+    }
+
+    return Array.from(combined.values())
+      .sort((a, b) => {
+        const scoreA = (recentPlayWeight.get(a._id.toString()) || 0) * 3 + (a.playCount || 0)
+        const scoreB = (recentPlayWeight.get(b._id.toString()) || 0) * 3 + (b.playCount || 0)
+        if (scoreB !== scoreA) return scoreB - scoreA
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      })
+      .slice(0, take)
+  }
+
+  if (section === 'all') {
+    const sectionLimit = Math.min(20, safeLimit)
+    const [recentDocs, popularDocs, trendingDocs] = await Promise.all([
+      Song.find(baseFilter)
+        .populate('uploadedBy', 'name avatar')
+        .sort({ createdAt: -1 })
+        .limit(sectionLimit),
+      Song.find(baseFilter)
+        .populate('uploadedBy', 'name avatar')
+        .sort({ playCount: -1, createdAt: -1 })
+        .limit(sectionLimit),
+      computeTrendingDocs(sectionLimit),
+    ])
+
+    const uniqueMap = new Map()
+    for (const doc of [...recentDocs, ...popularDocs, ...trendingDocs]) {
+      uniqueMap.set(doc._id.toString(), doc)
+    }
+    const hydratedAll = await hydrateSongs(Array.from(uniqueMap.values()), userId)
+    const byId = new Map(hydratedAll.map((item) => [item._id, item]))
+
+    return {
+      recentlyUploaded: recentDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+      trending: trendingDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+      popular: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    }
+  }
+
+  let docs = []
+  const total = await Song.countDocuments(baseFilter)
+  if (section === 'trending') {
+    const allTrending = await computeTrendingDocs(skip + safeLimit)
+    docs = allTrending.slice(skip, skip + safeLimit)
+  } else if (section === 'popular') {
+    docs = await Song.find(baseFilter)
+      .populate('uploadedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+  } else {
+    docs = await Song.find(baseFilter)
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+  }
+
+  const songs = await hydrateSongs(docs, userId)
   return {
     songs,
     pagination: {
@@ -252,30 +441,134 @@ export async function listUserSongs({ userId, search, artist, page = 1, limit = 
   }
 }
 
-export async function getSongForUser(songId, userId) {
-  if (!mongoose.isValidObjectId(songId)) {
-    throw new ApiError(400, 'Invalid song ID', 'INVALID_ID')
+export async function recordSongPlay(songId, userId, durationPlayed = 0) {
+  const song = await getSongForUser(songId, userId)
+  const updated = await Song.findByIdAndUpdate(
+    song._id,
+    { $inc: { playCount: 1 } },
+    { new: true },
+  )
+  await recordListeningEvent({ userId, songId: song._id, durationPlayed })
+  return {
+    songId: song._id.toString(),
+    playCount: updated?.playCount ?? (song.playCount || 0) + 1,
+  }
+}
+
+export async function getHomeFeedForUser(userId) {
+  const user = await User.findById(userId).select('librarySongs').lean()
+  const libraryIds = (user?.librarySongs || []).map((id) => id.toString())
+
+  const [historyRows, libraryDocs, popularDocs, globalPool] = await Promise.all([
+    ListeningHistory.find({ user: userId })
+      .sort({ playedAt: -1 })
+      .limit(30)
+      .populate({
+        path: 'song',
+        populate: { path: 'uploadedBy', select: 'name avatar' },
+      }),
+    libraryIds.length > 0
+      ? Song.find({ _id: { $in: libraryIds } })
+          .populate('uploadedBy', 'name avatar')
+          .sort({ createdAt: -1 })
+          .limit(12)
+      : [],
+    Song.find({ sourceType: 'upload', visibility: 'global' })
+      .populate('uploadedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(8),
+    Song.find({ sourceType: 'upload', visibility: 'global' })
+      .populate('uploadedBy', 'name avatar')
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(24),
+  ])
+
+  const recentSeen = new Set()
+  const recentDocs = []
+  for (const row of historyRows) {
+    const song = row.song
+    if (!song?._id) continue
+    const id = song._id.toString()
+    if (recentSeen.has(id)) continue
+    recentSeen.add(id)
+    recentDocs.push(song)
+    if (recentDocs.length >= 8) break
   }
 
-  const song = await Song.findById(songId)
-  if (!song) {
-    throw new ApiError(404, 'Song not found', 'SONG_NOT_FOUND')
+  const favoriteArtists = new Set(recentDocs.map((s) => (s.artist || '').toLowerCase()).filter(Boolean))
+  const recommendedDocs = globalPool
+    .filter((doc) => !libraryIds.includes(doc._id.toString()))
+    .sort((a, b) => {
+      const aArtistMatch = favoriteArtists.has((a.artist || '').toLowerCase()) ? 1 : 0
+      const bArtistMatch = favoriteArtists.has((b.artist || '').toLowerCase()) ? 1 : 0
+      if (bArtistMatch !== aArtistMatch) return bArtistMatch - aArtistMatch
+      return (b.playCount || 0) - (a.playCount || 0)
+    })
+    .slice(0, 8)
+
+  const uniqueMap = new Map()
+  for (const doc of [...recentDocs, ...libraryDocs, ...popularDocs, ...recommendedDocs]) {
+    uniqueMap.set(doc._id.toString(), doc)
   }
 
-  if (song.uploadedBy.toString() !== userId.toString()) {
-    throw new ApiError(403, 'Not authorized to access this song', 'FORBIDDEN')
-  }
+  const hydratedAll = await hydrateSongs(Array.from(uniqueMap.values()), userId)
+  const byId = new Map(hydratedAll.map((item) => [item._id, item]))
 
-  return song
+  return {
+    recentlyPlayed: recentDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    recommended: recommendedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    library: libraryDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    popular: popularDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+  }
+}
+
+export async function getTopUploadersLeaderboard(limit = 50) {
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50))
+  const rows = await Song.aggregate([
+    { $match: { sourceType: 'upload', visibility: 'global' } },
+    {
+      $group: {
+        _id: '$uploadedBy',
+        songsUploaded: { $sum: 1 },
+        totalPlays: { $sum: '$playCount' },
+      },
+    },
+    { $sort: { songsUploaded: -1, totalPlays: -1 } },
+    { $limit: safeLimit },
+    {
+      $lookup: {
+        from: 'users',
+        localField: '_id',
+        foreignField: '_id',
+        as: 'user',
+      },
+    },
+    { $unwind: '$user' },
+    {
+      $project: {
+        _id: 0,
+        userId: { $toString: '$_id' },
+        name: '$user.name',
+        avatar: '$user.avatar',
+        songsUploaded: 1,
+        totalPlays: 1,
+      },
+    },
+  ])
+
+  return rows.map((row, idx) => ({
+    rank: idx + 1,
+    ...row,
+  }))
 }
 
 export async function getSongStreamData(songId, userId) {
   const song = await getSongForUser(songId, userId)
   if (!song.audioFile && song.sourceType === 'youtube') {
     throw new ApiError(
-      404,
-      'YouTube track audio is stored locally on your Android device',
-      'LOCAL_AUDIO_ONLY',
+      400,
+      'YouTube tracks play inside the app using the YouTube player',
+      'YOUTUBE_IN_APP_ONLY',
     )
   }
   const { filePath, size } = await getFilePath(song.audioFile)
@@ -287,11 +580,19 @@ export async function getSongCoverData(filename) {
 }
 
 export async function deleteUserSong(songId, userId) {
-  const song = await getSongForUser(songId, userId)
+  const song = await getSongForUser(songId, userId, { requireOwner: true })
   if (song.audioFile) {
     await deleteFile(song.audioFile).catch(() => {})
   }
   await deleteCoverArtwork(song.coverImage).catch(() => {})
+
+  await Promise.all([
+    User.updateMany({ librarySongs: song._id }, { $pull: { librarySongs: song._id } }),
+    Playlist.updateMany({ songs: song._id }, { $pull: { songs: song._id } }),
+    Favorite.deleteMany({ song: song._id }),
+    ListeningHistory.deleteMany({ song: song._id }),
+  ])
+
   await song.deleteOne()
   return { id: song._id.toString() }
 }

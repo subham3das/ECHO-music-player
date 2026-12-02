@@ -1,9 +1,11 @@
 import {
+  Compass,
   Heart,
   Home,
   Library,
   ListMusic,
   Settings,
+  Trophy,
   Upload,
   Video,
 } from 'lucide-react'
@@ -11,10 +13,13 @@ import {
 export const ROUTES = {
   HOME: '/',
   LIBRARY: '/library',
+  BROWSE: '/browse',
   FAVORITES: '/favorites',
   PLAYLISTS: '/playlists',
   UPLOAD: '/upload',
   YOUTUBE: '/youtube',
+  LEADERBOARD: '/leaderboard',
+  SONG_DETAIL: '/songs',
   SETTINGS: '/settings',
   LOGIN: '/login',
   REGISTER: '/register',
@@ -23,10 +28,12 @@ export const ROUTES = {
 export const NAV_ITEMS = [
   { id: 'home', label: 'Home', path: ROUTES.HOME, icon: Home, mobilePrimary: true },
   { id: 'library', label: 'Library', path: ROUTES.LIBRARY, icon: Library, mobilePrimary: true },
-  { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart },
+  { id: 'browse', label: 'Browse Songs', path: ROUTES.BROWSE, icon: Compass, mobilePrimary: true },
   { id: 'playlists', label: 'Playlists', path: ROUTES.PLAYLISTS, icon: ListMusic, mobilePrimary: true },
-  { id: 'upload', label: 'Upload', path: ROUTES.UPLOAD, icon: Upload, mobilePrimary: true },
+  { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart },
+  { id: 'upload', label: 'Upload', path: ROUTES.UPLOAD, icon: Upload },
   { id: 'youtube', label: 'YouTube', path: ROUTES.YOUTUBE, icon: Video },
+  { id: 'leaderboard', label: 'Leaderboard', path: ROUTES.LEADERBOARD, icon: Trophy },
   { id: 'settings', label: 'Settings', path: ROUTES.SETTINGS, icon: Settings },
 ]
 

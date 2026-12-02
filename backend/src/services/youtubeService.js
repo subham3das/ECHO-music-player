@@ -1,5 +1,6 @@
 import https from 'node:https'
 import { Song } from '../models/Song.js'
+import { User } from '../models/User.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
 import { deleteUserSong } from './songService.js'
@@ -67,6 +68,7 @@ export async function saveYoutubeTrackForUser({
 
   const existing = await Song.findOne({ uploadedBy: userId, youtubeId })
   if (existing) {
+    await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: existing._id } })
     return {
       type: 'single',
       duplicate: true,
@@ -95,6 +97,7 @@ export async function saveYoutubeTrackForUser({
     coverImage: meta.coverImage,
     thumbnail: meta.thumbnail,
     sourceType: 'youtube',
+    visibility: 'private',
     importKind: 'single',
     youtubeUrl: targetUrl,
     youtubeId,
@@ -103,6 +106,8 @@ export async function saveYoutubeTrackForUser({
     mimeType: 'audio/mp4',
     uploadedBy: userId,
   })
+
+  await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: track._id } })
 
   return {
     type: 'single',

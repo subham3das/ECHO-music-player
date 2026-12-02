@@ -20,6 +20,26 @@ export async function getSong(id) {
   return response.data.data.song
 }
 
+export async function browseSongs(params = {}) {
+  const response = await api.get('/songs/browse', { params })
+  return response.data.data
+}
+
+export async function getHomeFeed() {
+  const response = await api.get('/songs/home')
+  return response.data.data
+}
+
+export async function recordSongPlay(id, durationPlayed = 0) {
+  const response = await api.post(`/songs/${id}/play`, { durationPlayed })
+  return response.data.data
+}
+
+export async function getTopUploaders(limit = 50) {
+  const response = await api.get('/leaderboard', { params: { limit } })
+  return response.data.data.uploaders
+}
+
 export async function uploadSong(formData, onUploadProgress) {
   const response = await api.post('/songs/upload', formData, {
     timeout: 120000,

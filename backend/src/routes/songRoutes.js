@@ -1,10 +1,13 @@
 import { Router } from 'express'
 import {
+  browseSongs,
   deleteSong,
+  getHomeFeed,
   getSongById,
   getSongCover,
   getSongs,
   getStreamToken,
+  recordPlay,
   streamSong,
   updateSong,
   uploadSong,
@@ -20,8 +23,11 @@ router.get('/:id/stream', protectStream, streamSong)
 router.use(protect)
 
 router.post('/upload', uploadAudio, uploadSong)
+router.get('/browse', browseSongs)
+router.get('/home', getHomeFeed)
 router.get('/', getSongs)
 router.get('/:id/stream-token', getStreamToken)
+router.post('/:id/play', recordPlay)
 router.get('/:id', getSongById)
 router.patch('/:id', uploadCoverOnly, updateSong)
 router.delete('/:id', deleteSong)

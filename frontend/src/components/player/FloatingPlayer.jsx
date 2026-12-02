@@ -85,6 +85,11 @@ export function FloatingPlayer() {
                 </p>
                 <p className="truncate text-xs text-echo-muted">
                   {currentTrack.artist || 'Unknown Artist'}
+                  {currentTrack.type === 'youtube'
+                    ? ' · YouTube (in-app)'
+                    : currentTrack.uploadedBy?.name
+                      ? ` · Uploaded to Echo by ${currentTrack.uploadedBy.name}`
+                      : ''}
                 </p>
                 {error && (
                   <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-echo-highlight">

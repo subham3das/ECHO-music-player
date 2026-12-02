@@ -10,6 +10,10 @@ const Login = lazy(() => import('../pages/Login').then((m) => ({ default: m.Logi
 const Register = lazy(() => import('../pages/Register').then((m) => ({ default: m.Register })))
 const Home = lazy(() => import('../pages/Home').then((m) => ({ default: m.Home })))
 const Library = lazy(() => import('../pages/Library').then((m) => ({ default: m.Library })))
+const Browse = lazy(() => import('../pages/Browse').then((m) => ({ default: m.Browse })))
+const SongDetails = lazy(() =>
+  import('../pages/SongDetails').then((m) => ({ default: m.SongDetails })),
+)
 const Upload = lazy(() => import('../pages/Upload').then((m) => ({ default: m.Upload })))
 const Favorites = lazy(() => import('../pages/Favorites').then((m) => ({ default: m.Favorites })))
 const Playlists = lazy(() => import('../pages/Playlists').then((m) => ({ default: m.Playlists })))
@@ -17,6 +21,9 @@ const PlaylistDetail = lazy(() =>
   import('../pages/PlaylistDetail').then((m) => ({ default: m.PlaylistDetail })),
 )
 const YouTube = lazy(() => import('../pages/YouTube').then((m) => ({ default: m.YouTube })))
+const Leaderboard = lazy(() =>
+  import('../pages/Leaderboard').then((m) => ({ default: m.Leaderboard })),
+)
 const Settings = lazy(() => import('../pages/Settings').then((m) => ({ default: m.Settings })))
 
 export function AppRoutes() {
@@ -32,11 +39,14 @@ export function AppRoutes() {
             <Route element={<AuthenticatedLayout />}>
               <Route path={ROUTES.HOME} element={<Home />} />
               <Route path={ROUTES.LIBRARY} element={<Library />} />
+              <Route path={ROUTES.BROWSE} element={<Browse />} />
+              <Route path={`${ROUTES.SONG_DETAIL}/:id`} element={<SongDetails />} />
               <Route path={ROUTES.UPLOAD} element={<Upload />} />
               <Route path={ROUTES.FAVORITES} element={<Favorites />} />
               <Route path={ROUTES.PLAYLISTS} element={<Playlists />} />
               <Route path={`${ROUTES.PLAYLISTS}/:id`} element={<PlaylistDetail />} />
               <Route path={ROUTES.YOUTUBE} element={<YouTube />} />
+              <Route path={ROUTES.LEADERBOARD} element={<Leaderboard />} />
               <Route path={ROUTES.SETTINGS} element={<Settings />} />
             </Route>
           </Route>

@@ -149,11 +149,11 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
     assert.equal(firstBody.data.track.audioFile, '')
 
-    // Backend must not stream or proxy YouTube audio (stored locally on Android)
+    // Backend must not stream or proxy YouTube tracks (in-app YouTube player only)
     const noProxyRes = await fetch(`${baseUrl}/songs/${firstBody.data.track._id}/stream`, {
       headers: { Authorization: `Bearer ${ownerToken}` },
     })
-    assert.equal(noProxyRes.status, 404)
+    assert.equal(noProxyRes.status, 400)
 
     // Metadata sync payload from Android after local download ({ title, artist, youtubeId, duration, thumbnail })
     const androidSyncRes = await fetch(`${baseUrl}/youtube`, {
@@ -371,6 +371,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
 
     const types = new Set(libBody.data.tracks.map((t) => t.type))
     assert.equal(types.has('audio'), true)
+    assert.equal(types.has('youtube'), true)
     const sources = new Set(libBody.data.tracks.map((t) => t.sourceType))
     assert.equal(sources.has('upload'), true)
     assert.equal(sources.has('youtube'), true)

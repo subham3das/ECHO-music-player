@@ -80,9 +80,6 @@ public class EchoMediaPlugin extends Plugin {
                 notifyListeners("nativeTrackChanged", track, true);
             }
         });
-        EchoDownloaderService.setEventListener(payload ->
-            notifyListeners("youtubeDownloadProgress", payload, true)
-        );
     }
 
     @Override
@@ -91,7 +88,6 @@ public class EchoMediaPlugin extends Plugin {
             activePlugin = null;
         }
         EchoPlaybackService.setEventListener(null);
-        EchoDownloaderService.setEventListener(null);
         uploadExecutor.shutdownNow();
         super.handleOnDestroy();
     }
@@ -303,58 +299,6 @@ public class EchoMediaPlugin extends Plugin {
             result.put("share", payload);
         }
         call.resolve(result);
-    }
-
-    @PluginMethod
-    public void startYoutubeDownload(PluginCall call) {
-        String url = call.getString("url", "");
-        String title = call.getString("title", "");
-        String artist = call.getString("artist", "");
-        String youtubeId = EchoDownloaderService.extractYoutubeId(url);
-        if (youtubeId == null) {
-            call.reject("Invalid YouTube URL.");
-            return;
-        }
-        EchoDownloaderService.dispatchStartDownload(getContext(), url, title, artist);
-        JSObject out = new JSObject();
-        out.put("youtubeId", youtubeId);
-        out.put("state", EchoDownloaderService.STATE_PROCESSING);
-        call.resolve(out);
-    }
-
-    @PluginMethod
-    public void pauseYoutubeDownload(PluginCall call) {
-        EchoDownloaderService.dispatchPauseDownload(getContext(), call.getString("youtubeId", ""));
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void resumeYoutubeDownload(PluginCall call) {
-        EchoDownloaderService.dispatchResumeDownload(getContext(), call.getString("youtubeId", ""));
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void getLocalSongs(PluginCall call) {
-        JSObject out = new JSObject();
-        out.put("songs", LocalSongStore.getInstance(getContext()).listSongs());
-        call.resolve(out);
-    }
-
-    @PluginMethod
-    public void linkLocalSongRemoteId(PluginCall call) {
-        String youtubeId = call.getString("youtubeId", "");
-        String remoteSongId = call.getString("remoteSongId", "");
-        LocalSongStore.getInstance(getContext()).linkRemoteSongId(youtubeId, remoteSongId);
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void deleteLocalSong(PluginCall call) {
-        String id = call.getString("id", "");
-        String youtubeId = call.getString("youtubeId", "");
-        LocalSongStore.getInstance(getContext()).deleteSongByAnyId(id, youtubeId);
-        call.resolve();
     }
 
     @PluginMethod

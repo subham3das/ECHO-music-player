@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAudioPlayer } from '../../hooks/useAudioPlayer'
 import { useMediaSession } from '../../hooks/useMediaSession'
+import { recordSongPlay } from '../../services/songService.js'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { BackgroundPermissionPrompt } from './BackgroundPermissionPrompt'
@@ -8,6 +9,7 @@ import { ExpandedPlayer } from './ExpandedPlayer'
 import { FloatingPlayer } from './FloatingPlayer'
 import { MiniPlayer } from './MiniPlayer'
 import { Queue } from './Queue'
+import { YoutubePlayer } from './YoutubePlayer'
 
 function isEditableTarget(target) {
   if (!target) return false
@@ -23,6 +25,24 @@ function isEditableTarget(target) {
 export function PlayerProvider({ children }) {
   useAudioPlayer()
   useMediaSession()
+
+  const currentTrack = usePlayerStore((state) => state.currentTrack)
+  const isPlaying = usePlayerStore((state) => state.isPlaying)
+  const lastRecordedKeyRef = useRef('')
+
+  useEffect(() => {
+    const trackId = currentTrack?.id || currentTrack?._id
+    if (!trackId || !isPlaying) return
+    if (lastRecordedKeyRef.current === trackId) return
+    lastRecordedKeyRef.current = trackId
+    recordSongPlay(trackId).catch(() => {})
+  }, [currentTrack, isPlaying])
+
+  useEffect(() => {
+    if (!currentTrack) {
+      lastRecordedKeyRef.current = ''
+    }
+  }, [currentTrack])
 
   useEffect(() => {
     if (!useFavoriteStore.getState().hasLoaded) {
@@ -58,6 +78,7 @@ export function PlayerProvider({ children }) {
   return (
     <>
       {children}
+      <YoutubePlayer />
       <FloatingPlayer />
       <MiniPlayer />
       <ExpandedPlayer />

@@ -104,6 +104,11 @@ const songSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    visibility: {
+      type: String,
+      enum: ['global', 'private'],
+      default: 'global',
+    },
     playCount: {
       type: Number,
       default: 0,
@@ -125,5 +130,7 @@ songSchema.index({ uploadedBy: 1 })
 songSchema.index({ uploadedBy: 1, title: 1, artist: 1 })
 songSchema.index({ uploadedBy: 1, youtubeId: 1 })
 songSchema.index({ uploadedBy: 1, sourceType: 1 })
+songSchema.index({ visibility: 1, sourceType: 1, createdAt: -1 })
+songSchema.index({ visibility: 1, sourceType: 1, playCount: -1 })
 
 export const Song = mongoose.model('Song', songSchema)

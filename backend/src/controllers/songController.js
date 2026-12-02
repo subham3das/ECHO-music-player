@@ -1,11 +1,16 @@
 import path from 'node:path'
 import {
+  browseGlobalSongs,
   createUploadedSong,
   deleteUserSong,
+  getHomeFeedForUser,
   getSongCoverData,
+  getSongDetailsForUser,
   getSongForUser,
   getSongStreamData,
+  getTopUploadersLeaderboard,
   listUserSongs,
+  recordSongPlay,
   updateSongForUser,
 } from '../services/songService.js'
 import { createFileStream } from '../services/storageService.js'
@@ -105,13 +110,63 @@ export const getSongs = asyncHandler(async (req, res) => {
   })
 })
 
+export const browseSongs = asyncHandler(async (req, res) => {
+  const result = await browseGlobalSongs({
+    userId: req.user._id,
+    section: req.query.section || 'all',
+    search: req.query.search || '',
+    page: req.query.page,
+    limit: req.query.limit,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Browse songs fetched successfully',
+    data: result,
+  })
+})
+
+export const getHomeFeed = asyncHandler(async (req, res) => {
+  const result = await getHomeFeedForUser(req.user._id)
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Home feed fetched successfully',
+    data: result,
+  })
+})
+
+export const getLeaderboard = asyncHandler(async (req, res) => {
+  const uploaders = await getTopUploadersLeaderboard(req.query.limit)
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Top uploaders fetched successfully',
+    data: { uploaders },
+  })
+})
+
 export const getSongById = asyncHandler(async (req, res) => {
-  const song = await getSongForUser(req.params.id, req.user._id)
+  const song = await getSongDetailsForUser(req.params.id, req.user._id)
 
   return sendResponse(res, {
     statusCode: 200,
     message: 'Song fetched successfully',
     data: { song },
+  })
+})
+
+export const recordPlay = asyncHandler(async (req, res) => {
+  const result = await recordSongPlay(
+    req.params.id,
+    req.user._id,
+    req.body?.durationPlayed || 0,
+  )
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Play recorded',
+    data: result,
   })
 })
 

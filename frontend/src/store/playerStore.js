@@ -20,7 +20,7 @@ export function normalizePlayerTrack(track) {
     ...track,
     id,
     _id: track._id || id,
-    type: 'audio',
+    type: isYoutubeSource ? 'youtube' : 'audio',
     sourceType: track.sourceType || (isYoutubeSource ? 'youtube' : 'upload'),
     title: track.title || 'Untitled Track',
     artist: track.artist || track.channel || 'Unknown Artist',

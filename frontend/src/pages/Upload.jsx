@@ -10,6 +10,7 @@ import {
   ProgressBar,
 } from '../components/ui'
 import { ROUTES } from '../constants/routes'
+import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { useSongStore } from '../store/songStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
@@ -25,6 +26,7 @@ import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
 import { consumeShareIntent, subscribeShareIntents } from '../utils/shareIntent.js'
 
 export function Upload() {
+  const { user } = useAuth()
   const isUploading = useSongStore((state) => state.isUploading)
   const uploadProgress = useSongStore((state) => state.uploadProgress)
   const uploadSong = useSongStore((state) => state.uploadSong)
@@ -238,7 +240,7 @@ export function Upload() {
         song = await uploadSong(formData)
       }
       setUploadedSong(song)
-      toast.success('Upload complete', `${song.title} added to your library.`)
+      toast.success('Upload complete', `${song.title} added to your library and Browse Songs.`)
       clearSelection()
     } catch (err) {
       const message = err?.message || 'Upload failed. Please try again.'
@@ -253,7 +255,7 @@ export function Upload() {
     <section className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="Upload Music"
-        description="Add mp3, wav, flac, or m4a tracks up to 100MB to your personal Echo library."
+        description="Share mp3, wav, flac, or m4a tracks up to 100MB to the Echo community library and your personal library."
         actions={
           <Link to={ROUTES.LIBRARY}>
             <Button variant="outline">Back to Library</Button>
@@ -432,7 +434,7 @@ export function Upload() {
                       </dd>
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <dt className="text-xs text-echo-muted">Artist</dt>
+                      <dt className="text-xs text-echo-muted">Original Artist</dt>
                       <dd className="truncate text-echo-text">
                         {artist.trim() || 'Auto from tags'}
                       </dd>
@@ -457,17 +459,18 @@ export function Upload() {
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <Input
-                  label="Title preview"
+                  label="Song title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Track title"
                   disabled={isUploading}
                 />
                 <Input
-                  label="Artist (optional)"
+                  label="Original artist"
                   value={artist}
                   onChange={(e) => setArtist(e.target.value)}
-                  placeholder="Auto from tags"
+                  placeholder="e.g. Arijit Singh"
+                  hint={`Credited separately from uploader (${user?.name || 'you'})`}
                   disabled={isUploading}
                 />
                 <Input
@@ -516,13 +519,22 @@ export function Upload() {
             <div>
               <p className="text-sm font-semibold text-echo-text">{uploadedSong.title}</p>
               <p className="text-xs text-echo-muted">
-                {uploadedSong.artist} · {formatFileSize(uploadedSong.fileSize)}
+                {uploadedSong.artist} · {formatFileSize(uploadedSong.fileSize)} · Uploaded to Echo by{' '}
+                {uploadedSong.uploadedBy?.name || user?.name || 'you'}
               </p>
             </div>
           </div>
-          <Link to={ROUTES.LIBRARY}>
-            <Button variant="secondary" size="sm">Open in Library</Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to={`${ROUTES.SONG_DETAIL}/${uploadedSong._id || uploadedSong.id}`}>
+              <Button variant="outline" size="sm">Song Details</Button>
+            </Link>
+            <Link to={ROUTES.BROWSE}>
+              <Button variant="outline" size="sm">Browse Songs</Button>
+            </Link>
+            <Link to={ROUTES.LIBRARY}>
+              <Button variant="secondary" size="sm">Open in Library</Button>
+            </Link>
+          </div>
         </Card>
       )}
     </section>

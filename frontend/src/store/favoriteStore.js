@@ -12,7 +12,7 @@ function normalizeFavoriteRow(row) {
     return {
       ...yt,
       id: yt._id || yt.id,
-      type: 'audio',
+      type: 'youtube',
       sourceType: 'youtube',
       artist: yt.artist || yt.channel || 'Unknown Artist',
       thumbnail: yt.coverImage || yt.thumbnail || '',
@@ -21,11 +21,12 @@ function normalizeFavoriteRow(row) {
   }
   const song = row?.song || row
   if (!song || (!song._id && !song.id)) return null
+  const isYoutube = song.sourceType === 'youtube' || Boolean(song.youtubeId)
   return {
     ...song,
     id: song._id || song.id,
-    type: 'audio',
-    sourceType: song.sourceType || (song.youtubeId ? 'youtube' : 'upload'),
+    type: isYoutube ? 'youtube' : 'audio',
+    sourceType: song.sourceType || (isYoutube ? 'youtube' : 'upload'),
     isFavorite: true,
   }
 }

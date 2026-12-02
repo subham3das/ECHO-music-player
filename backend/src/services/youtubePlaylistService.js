@@ -1,5 +1,6 @@
 import https from 'node:https'
 import { Song } from '../models/Song.js'
+import { User } from '../models/User.js'
 import { ApiError } from '../utils/ApiError.js'
 import { extractYoutubePlaylistId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
@@ -192,6 +193,7 @@ export async function importYoutubePlaylistForUser({
         coverImage: meta.coverImage,
         thumbnail: meta.thumbnail,
         sourceType: 'youtube',
+        visibility: 'private',
         importKind: 'playlist',
         youtubeId: video.youtubeId,
         youtubeUrl: video.youtubeUrl,
@@ -204,6 +206,13 @@ export async function importYoutubePlaylistForUser({
     })
 
   const createdTracks = newDocs.length > 0 ? await Song.insertMany(newDocs) : []
+  const libSongIds = [...existing.map((doc) => doc._id), ...createdTracks.map((doc) => doc._id)]
+  if (libSongIds.length > 0) {
+    await User.updateOne(
+      { _id: userId },
+      { $addToSet: { librarySongs: { $each: libSongIds } } },
+    )
+  }
 
   return {
     type: 'playlist',

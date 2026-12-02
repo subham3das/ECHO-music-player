@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowUpToLine,
+  BookmarkMinus,
+  BookmarkPlus,
   Heart,
+  Info,
   ListMinus,
   ListMusic,
   ListPlus,
@@ -13,6 +16,9 @@ import {
   Trash2,
   Video,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ROUTES } from '../../constants/routes'
+import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { resolveArtworkUrl } from '../../utils/artwork.js'
@@ -65,9 +71,12 @@ export function TrackCard({
   viewMode = 'grid',
   isSelected = false,
   isPlaying = false,
+  inLibrary,
   onPlay,
   onAddToQueue,
   onPlayNext,
+  onAddToLibrary,
+  onRemoveFromLibrary,
   onFavorite,
   onEdit,
   onAddToPlaylist,
@@ -79,19 +88,24 @@ export function TrackCard({
   const [openUpward, setOpenUpward] = useState(false)
   const [isTogglingFav, setIsTogglingFav] = useState(false)
   const menuRef = useRef(null)
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const toast = useToast()
 
   const trackId = track.id || track._id
   const isYoutube =
     track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
   const artwork = resolveArtworkUrl(track.thumbnail || track.coverImage || '')
+  const uploaderId = track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
+  const uploaderName = typeof track.uploadedBy === 'object' ? track.uploadedBy?.name : ''
+  const isUploader = Boolean(user?.id && uploaderId && String(uploaderId) === String(user.id))
+  const resolvedInLibrary = inLibrary !== undefined ? inLibrary : Boolean(track.inLibrary)
 
   const isLikedInStore = useFavoriteStore((state) =>
     state.favorites.some((item) => (item.id || item._id) === trackId),
   )
   const toggleFavorite = useFavoriteStore((state) => state.toggleFavorite)
   const isLiked = isLikedInStore || Boolean(track.isFavorite)
-  const canFavorite = true
 
   useEffect(() => {
     if (!menuOpen) return
@@ -176,7 +190,7 @@ export function TrackCard({
         </h3>
         <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
           <p className="truncate text-xs text-echo-muted">
-            {track.artist || (isYoutube ? 'YouTube' : 'Unknown Artist')}
+            {track.artist || 'Unknown Artist'}
           </p>
           <span
             className={cn(
@@ -186,9 +200,14 @@ export function TrackCard({
                 : 'bg-echo-secondary/15 text-echo-secondary',
             )}
           >
-            {isYoutube ? 'YouTube' : 'Local'}
+            {isYoutube ? 'YouTube' : 'Echo'}
           </span>
         </div>
+        {!isYoutube && uploaderName && (
+          <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
+            Uploaded to Echo by {uploaderName}
+          </p>
+        )}
         {!isList &&
           track.album &&
           track.album !== 'Unknown Album' &&
@@ -220,7 +239,7 @@ export function TrackCard({
               onClick={() => {
                 if (!menuOpen && menuRef.current) {
                   const rect = menuRef.current.getBoundingClientRect()
-                  setOpenUpward(window.innerHeight - rect.bottom < 220)
+                  setOpenUpward(window.innerHeight - rect.bottom < 250)
                 }
                 setMenuOpen((prev) => !prev)
               }}
@@ -239,7 +258,7 @@ export function TrackCard({
                   exit={{ opacity: 0, scale: 0.95, y: openUpward ? 4 : -4 }}
                   transition={{ duration: 0.12 }}
                   className={cn(
-                    'absolute right-0 z-50 w-48 rounded-xl border border-echo-border bg-echo-surface p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60',
+                    'absolute right-0 z-50 w-52 rounded-xl border border-echo-border bg-echo-surface p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60',
                     openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
                   )}
                 >
@@ -254,6 +273,45 @@ export function TrackCard({
                     <Play className="h-3.5 w-3.5 text-echo-primary" />
                     {showPauseIcon ? 'Pause' : 'Play now'}
                   </button>
+                  {trackId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        navigate(`${ROUTES.SONG_DETAIL}/${trackId}`)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
+                    >
+                      <Info className="h-3.5 w-3.5 text-echo-secondary" />
+                      Song details
+                    </button>
+                  )}
+                  {onAddToLibrary && !resolvedInLibrary && !isYoutube && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onAddToLibrary(track)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5 text-echo-secondary" />
+                      Add to Library
+                    </button>
+                  )}
+                  {onRemoveFromLibrary && resolvedInLibrary && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onRemoveFromLibrary(track)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
+                    >
+                      <BookmarkMinus className="h-3.5 w-3.5 text-echo-muted" />
+                      Remove from Library
+                    </button>
+                  )}
                   {onPlayNext && (
                     <button
                       type="button"
@@ -280,19 +338,17 @@ export function TrackCard({
                       Add to queue
                     </button>
                   )}
-                  {canFavorite && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        handleFavoriteClick()
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
-                    >
-                      <Heart className="h-3.5 w-3.5 text-echo-highlight" />
-                      {isLiked ? 'Remove favorite' : 'Add favorite'}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      handleFavoriteClick()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
+                  >
+                    <Heart className="h-3.5 w-3.5 text-echo-highlight" />
+                    {isLiked ? 'Remove favorite' : 'Add favorite'}
+                  </button>
                   {onAddToPlaylist && (
                     <button
                       type="button"
@@ -306,7 +362,7 @@ export function TrackCard({
                       Add to Playlist
                     </button>
                   )}
-                  {onEdit && !isYoutube && (
+                  {onEdit && !isYoutube && isUploader && (
                     <button
                       type="button"
                       onClick={() => {
@@ -332,7 +388,7 @@ export function TrackCard({
                       Remove from playlist
                     </button>
                   )}
-                  {onDelete && (
+                  {onDelete && isUploader && (
                     <button
                       type="button"
                       onClick={() => {

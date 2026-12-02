@@ -163,28 +163,99 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(otherListBody.data.songs.length, 0)
   })
 
-  it('gets a single song for owner and blocks non-owner', async () => {
+  it('exposes global uploaded songs for details, browse, library reference, leaderboard, and play tracking while protecting edits', async () => {
     const ownerRes = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
       headers: { Authorization: `Bearer ${ownerToken}` },
     })
     const ownerBody = await ownerRes.json()
     assert.equal(ownerRes.status, 200)
     assert.equal(ownerBody.data.song._id, uploadedSongId)
+    assert.equal(ownerBody.data.song.uploadedBy.name, 'Song Owner')
+    assert.equal(ownerBody.data.song.addedByCount, 1)
+    assert.equal(ownerBody.data.song.inLibrary, true)
 
+    // Other authenticated user can view song details, browse globally, add to library, and play
     const otherRes = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
       headers: { Authorization: `Bearer ${otherToken}` },
     })
-    assert.equal(otherRes.status, 403)
+    const otherBody = await otherRes.json()
+    assert.equal(otherRes.status, 200)
+    assert.equal(otherBody.data.song.artist, 'Unknown Artist')
+    assert.equal(otherBody.data.song.uploadedBy.name, 'Song Owner')
+    assert.equal(otherBody.data.song.inLibrary, false)
+
+    const browseRes = await fetch(`${baseUrl}/songs/browse`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const browseBody = await browseRes.json()
+    assert.equal(browseRes.status, 200)
+    assert.ok(browseBody.data.recentlyUploaded.some((s) => s._id === uploadedSongId))
+
+    const addLibRes = await fetch(`${baseUrl}/library/${uploadedSongId}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const addLibBody = await addLibRes.json()
+    assert.equal(addLibRes.status, 200)
+    assert.equal(addLibBody.data.song.addedByCount, 2)
+    assert.equal(addLibBody.data.song.inLibrary, true)
+
+    const otherLibRes = await fetch(`${baseUrl}/library`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const otherLibBody = await otherLibRes.json()
+    assert.equal(otherLibRes.status, 200)
+    assert.ok(otherLibBody.data.tracks.some((t) => t._id === uploadedSongId))
+
+    const playRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/play`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const playBody = await playRes.json()
+    assert.equal(playRes.status, 200)
+    assert.equal(playBody.data.playCount, 1)
+
+    const homeRes = await fetch(`${baseUrl}/songs/home`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const homeBody = await homeRes.json()
+    assert.equal(homeRes.status, 200)
+    assert.ok(homeBody.data.recentlyPlayed.some((s) => s._id === uploadedSongId))
+    assert.ok(homeBody.data.popular.some((s) => s._id === uploadedSongId))
+
+    const lbRes = await fetch(`${baseUrl}/leaderboard`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const lbBody = await lbRes.json()
+    assert.equal(lbRes.status, 200)
+    assert.equal(lbBody.data.uploaders[0].name, 'Song Owner')
+    assert.equal(lbBody.data.uploaders[0].songsUploaded, 2)
+
+    // Removing from library only removes reference, keeping global song intact
+    const remLibRes = await fetch(`${baseUrl}/library/${uploadedSongId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    assert.equal(remLibRes.status, 200)
+
+    const afterRemDetails = await fetch(`${baseUrl}/songs/${uploadedSongId}`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    const afterRemBody = await afterRemDetails.json()
+    assert.equal(afterRemDetails.status, 200)
+    assert.equal(afterRemBody.data.song.inLibrary, false)
+    assert.equal(afterRemBody.data.song.addedByCount, 1)
   })
 
   it('enforces stream authorization and supports HTTP Range requests', async () => {
     const unauthRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream`)
     assert.equal(unauthRes.status, 401)
 
-    const forbiddenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream`, {
+    // Other authenticated listener can stream global uploaded song
+    const otherStreamRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream`, {
       headers: { Authorization: `Bearer ${otherToken}` },
     })
-    assert.equal(forbiddenRes.status, 403)
+    assert.equal(otherStreamRes.status, 200)
 
     const fullRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream`, {
       headers: { Authorization: `Bearer ${ownerToken}` },
@@ -207,14 +278,14 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(partialBytes.length, 16)
     assert.equal(partialBytes.subarray(0, 4).toString('ascii'), 'RIFF')
 
-    // Stream token endpoint enforces auth + ownership and issues short-lived stream URL
+    // Stream token endpoint enforces auth and issues short-lived stream URL
     const unauthTokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`)
     assert.equal(unauthTokenRes.status, 401)
 
-    const forbiddenTokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`, {
+    const otherTokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`, {
       headers: { Authorization: `Bearer ${otherToken}` },
     })
-    assert.equal(forbiddenTokenRes.status, 403)
+    assert.equal(otherTokenRes.status, 200)
 
     const tokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`, {
       headers: { Authorization: `Bearer ${ownerToken}` },

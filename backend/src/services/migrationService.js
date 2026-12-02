@@ -1,6 +1,7 @@
 import { Favorite } from '../models/Favorite.js'
 import { Playlist } from '../models/Playlist.js'
 import { Song } from '../models/Song.js'
+import { User } from '../models/User.js'
 import { YoutubeTrack } from '../models/YoutubeTrack.js'
 import { logger } from '../utils/logger.js'
 
@@ -73,6 +74,27 @@ export async function migrateLegacyYoutubeTracksToSongs() {
           { $set: { song: fav.youtubeTrack }, $unset: { youtubeTrack: '' } },
         )
       }
+    }
+
+    await Song.collection.updateMany(
+      { visibility: { $exists: false }, sourceType: 'youtube' },
+      { $set: { visibility: 'private' } },
+    )
+    await Song.collection.updateMany(
+      { visibility: { $exists: false } },
+      { $set: { visibility: 'global' } },
+    )
+
+    const uninitializedUsers = await User.collection
+      .find({ librarySongs: { $exists: false } }, { projection: { _id: 1 } })
+      .toArray()
+
+    for (const rawUser of uninitializedUsers) {
+      const userSongs = await Song.find({ uploadedBy: rawUser._id }).select('_id').lean()
+      await User.updateOne(
+        { _id: rawUser._id },
+        { $set: { librarySongs: userSongs.map((s) => s._id) } },
+      )
     }
 
     if (migratedCount > 0) {
