@@ -43,6 +43,7 @@ export function SeekBar({
   trackId,
   variant = 'bar',
   showTimes = true,
+  highContrast = false,
   size = 'sm',
   className,
 }) {
@@ -117,7 +118,14 @@ export function SeekBar({
             duration > 0 ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
           )}
         >
-          <WaveformBars bars={bars} barClassName="bg-[var(--echo-wave-idle)]" />
+          <WaveformBars
+            bars={bars}
+            barClassName={
+              highContrast
+                ? 'bg-white/40 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]'
+                : 'bg-[var(--echo-wave-idle)]'
+            }
+          />
           <div
             aria-hidden="true"
             style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}
@@ -126,12 +134,26 @@ export function SeekBar({
               !isDragging && 'transition-[clip-path] duration-200 ease-linear',
             )}
           >
-            <WaveformBars bars={bars} barClassName="bg-[var(--echo-wave-active)]" />
+            <WaveformBars
+              bars={bars}
+              barClassName={
+                highContrast
+                  ? 'bg-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]'
+                  : 'bg-[var(--echo-wave-active)]'
+              }
+            />
           </div>
         </div>
 
         {showTimes && (
-          <div className="mt-1.5 flex items-center justify-between text-xs font-medium tabular-nums text-echo-muted">
+          <div
+            className={cn(
+              'mt-1.5 flex items-center justify-between text-xs font-medium tabular-nums',
+              highContrast
+                ? 'text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.95)]'
+                : 'text-echo-muted',
+            )}
+          >
             <span>{formatDuration(safeValue)}</span>
             <span>{formatDuration(duration)}</span>
           </div>

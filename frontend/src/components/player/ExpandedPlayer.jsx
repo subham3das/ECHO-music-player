@@ -57,6 +57,7 @@ export function ExpandedPlayer() {
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat
   const trackId = currentTrack?.id || currentTrack?._id
   const uploaderId = currentTrack?.uploadedBy?._id || currentTrack?.uploadedBy?.id
+  const isYoutube = currentTrack?.type === 'youtube'
 
   return (
     <AnimatePresence>
@@ -71,7 +72,7 @@ export function ExpandedPlayer() {
           aria-label="Expanded audio player"
           className={cn(
             'fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto px-6 pt-4 pb-5',
-            currentTrack.type === 'youtube' ? 'bg-transparent' : 'bg-echo-bg echo-glow',
+            isYoutube ? 'bg-transparent' : 'bg-echo-bg echo-glow',
           )}
         >
           <div className="mx-auto flex w-full max-w-md items-center justify-between">
@@ -83,12 +84,23 @@ export function ExpandedPlayer() {
                 setExpanded(false)
               }}
               aria-label="Collapse player"
-              className="text-echo-text"
+              className={cn(
+                isYoutube
+                  ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                  : 'text-echo-text',
+              )}
             >
               <ChevronDown className="h-6 w-6" />
             </Button>
 
-            <span className="text-sm font-semibold tracking-tight text-echo-text">
+            <span
+              className={cn(
+                'text-sm font-semibold tracking-tight',
+                isYoutube
+                  ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]'
+                  : 'text-echo-text',
+              )}
+            >
               Now Playing
             </span>
 
@@ -97,7 +109,11 @@ export function ExpandedPlayer() {
               size="icon"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Track options"
-              className="text-echo-text"
+              className={cn(
+                isYoutube
+                  ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                  : 'text-echo-text',
+              )}
             >
               <MoreHorizontal className="h-5 w-5" />
             </Button>
@@ -108,33 +124,51 @@ export function ExpandedPlayer() {
               track={currentTrack}
               isBuffering={isBuffering}
               size="lg"
-              className="shadow-2xl shadow-black/15 dark:shadow-black/50"
+              className="shadow-2xl shadow-black/25 dark:shadow-black/55"
             />
 
             <div className="relative flex w-full items-start justify-between gap-2 pt-1">
               <div className="flex shrink-0 items-center">
-                <FavoriteButton track={currentTrack} size="lg" />
+                <FavoriteButton
+                  track={currentTrack}
+                  size="lg"
+                  className={isYoutube ? 'bg-black/35 text-white hover:bg-black/55' : ''}
+                />
               </div>
 
               <div className="min-w-0 flex-1 text-center">
                 <span
                   className={cn(
-                    'mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium',
-                    currentTrack.type === 'youtube'
-                      ? 'bg-echo-highlight/15 text-echo-highlight'
+                    'mb-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
+                    isYoutube
+                      ? 'border border-white/20 bg-black/55 text-white shadow-sm'
                       : 'bg-echo-secondary/15 text-echo-secondary',
                   )}
                 >
-                  {currentTrack.type === 'youtube' ? '▶ YouTube' : '🎵 Echo'}
+                  {isYoutube ? '▶ YouTube' : '🎵 Echo'}
                 </span>
-                <h2 className="truncate text-[22px] sm:text-2xl font-bold tracking-tight text-echo-text">
+                <h2
+                  className={cn(
+                    'truncate text-[22px] sm:text-2xl font-bold tracking-tight',
+                    isYoutube
+                      ? 'text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]'
+                      : 'text-echo-text',
+                  )}
+                >
                   {currentTrack.title}
                 </h2>
-                <p className="mt-1 truncate text-sm text-echo-muted">
+                <p
+                  className={cn(
+                    'mt-1 truncate text-sm',
+                    isYoutube
+                      ? 'font-medium text-white/95 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]'
+                      : 'text-echo-muted',
+                  )}
+                >
                   {currentTrack.artist || 'Unknown Artist'}
                 </p>
-                {currentTrack.type === 'youtube' ? (
-                  <p className="mt-0.5 text-[11px] text-echo-highlight/90">
+                {isYoutube ? (
+                  <p className="mt-1 inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
                     {currentTrack.sharedBy?.name
                       ? `Shared by ${currentTrack.sharedBy.name} · `
                       : ''}
@@ -161,14 +195,17 @@ export function ExpandedPlayer() {
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
-                {currentTrack.type !== 'youtube' && (
-                  <LibraryButton track={currentTrack} size="lg" />
-                )}
+                {!isYoutube && <LibraryButton track={currentTrack} size="lg" />}
                 <button
                   type="button"
                   onClick={toggleQueueOpen}
                   aria-label="Open queue"
-                  className="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-echo-muted transition-colors hover:bg-[var(--echo-hover)] hover:text-echo-text"
+                  className={cn(
+                    'relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
+                    isYoutube
+                      ? 'bg-black/35 text-white hover:bg-black/55'
+                      : 'text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
+                  )}
                 >
                   <ListMusic className="h-5 w-5" />
                   {queueCount > 0 && (
@@ -276,6 +313,7 @@ export function ExpandedPlayer() {
               trackId={trackId}
               currentTime={currentTime}
               duration={duration}
+              highContrast={isYoutube}
               onSeek={seek}
             />
 
@@ -287,7 +325,13 @@ export function ExpandedPlayer() {
                 aria-label="Toggle shuffle"
                 className={cn(
                   'h-11 w-11 rounded-full',
-                  shuffleMode ? 'text-echo-primary' : 'text-echo-muted/70',
+                  isYoutube
+                    ? shuffleMode
+                      ? 'bg-white text-black hover:bg-white/90'
+                      : 'bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : shuffleMode
+                      ? 'text-echo-primary'
+                      : 'text-echo-muted/70',
                 )}
               >
                 <Shuffle className="h-5 w-5" />
@@ -298,7 +342,12 @@ export function ExpandedPlayer() {
                 size="icon"
                 onClick={previous}
                 aria-label="Previous track"
-                className="h-12 w-12 rounded-full text-echo-text"
+                className={cn(
+                  'h-12 w-12 rounded-full',
+                  isYoutube
+                    ? 'bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : 'text-echo-text',
+                )}
               >
                 <SkipBack className="h-6 w-6 fill-current" />
               </Button>
@@ -307,7 +356,7 @@ export function ExpandedPlayer() {
                 type="button"
                 onClick={togglePlay}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/20 dark:shadow-black/50 transition-transform active:scale-95 hover:scale-[1.03]"
+                className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/25 dark:shadow-black/55 transition-transform active:scale-95 hover:scale-[1.03]"
               >
                 {isPlaying ? (
                   <Pause className="h-6 w-6 fill-current" />
@@ -321,7 +370,12 @@ export function ExpandedPlayer() {
                 size="icon"
                 onClick={next}
                 aria-label="Next track"
-                className="h-12 w-12 rounded-full text-echo-text"
+                className={cn(
+                  'h-12 w-12 rounded-full',
+                  isYoutube
+                    ? 'bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : 'text-echo-text',
+                )}
               >
                 <SkipForward className="h-6 w-6 fill-current" />
               </Button>
@@ -333,7 +387,13 @@ export function ExpandedPlayer() {
                 aria-label={`Repeat mode: ${repeatMode}`}
                 className={cn(
                   'h-11 w-11 rounded-full',
-                  repeatMode !== 'off' ? 'text-echo-primary' : 'text-echo-muted/70',
+                  isYoutube
+                    ? repeatMode !== 'off'
+                      ? 'bg-white text-black hover:bg-white/90'
+                      : 'bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : repeatMode !== 'off'
+                      ? 'text-echo-primary'
+                      : 'text-echo-muted/70',
                 )}
               >
                 <RepeatIcon className="h-5 w-5" />
@@ -341,7 +401,45 @@ export function ExpandedPlayer() {
             </div>
           </div>
 
-          <div className="h-1 shrink-0" />
+          <div className="mx-auto hidden w-full max-w-md items-center justify-center pb-1 md:flex">
+            <div
+              className={cn(
+                'flex items-center gap-3 rounded-full border px-4 py-2 shadow-lg backdrop-blur-md',
+                isYoutube
+                  ? 'border-white/20 bg-black/50 text-white'
+                  : 'border-echo-border bg-echo-surface/85 text-echo-text',
+              )}
+            >
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={isMuted || volume === 0 ? 'Unmute sound' : 'Mute sound'}
+                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10"
+              >
+                {isMuted || volume === 0 ? (
+                  <VolumeX className="h-4 w-4 text-echo-highlight" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={isMuted ? 0 : volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                aria-label="Volume control"
+                className={cn(
+                  'h-1.5 w-32 cursor-pointer',
+                  isYoutube ? 'accent-white' : 'accent-[var(--echo-wave-active)]',
+                )}
+              />
+              <span className="w-9 text-right text-[11px] font-medium tabular-nums">
+                {Math.round((isMuted ? 0 : volume) * 100)}%
+              </span>
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
