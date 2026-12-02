@@ -6,6 +6,7 @@ import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { useYoutubeStore } from '../../store/youtubeStore.js'
 import { formatDuration } from '../../utils/format'
+import { isExternalTrack } from '../../utils/trackSource.js'
 import { Button } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
 
@@ -22,16 +23,17 @@ export function Queue() {
 
   const libraryTracks = useLibraryStore((state) => state.tracks)
   const isLibraryLoading = useLibraryStore((state) => state.isLoading)
+  const hasLoadedLibrary = useLibraryStore((state) => state.hasLoaded)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const youtubeTracks = useYoutubeStore((state) => state.tracks)
+  const isYoutubeLoading = useYoutubeStore((state) => state.isLoading)
+  const hasLoadedYoutube = useYoutubeStore((state) => state.hasLoaded)
   const fetchYoutubeTracks = useYoutubeStore((state) => state.fetchTracks)
   const toast = useToast()
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const fetchedOnceRef = useRef(false)
-
-  const isYoutubeQueue = currentTrack?.type === 'youtube'
 
   useEffect(() => {
     if (!isQueueOpen) {
@@ -40,18 +42,18 @@ export function Queue() {
     }
     if (pickerOpen && !fetchedOnceRef.current) {
       fetchedOnceRef.current = true
-      if (isYoutubeQueue && youtubeTracks.length === 0) {
-        fetchYoutubeTracks().catch(() => {})
-      } else if (!isYoutubeQueue && libraryTracks.length === 0) {
+      if (!hasLoadedLibrary) {
         fetchLibrary().catch(() => {})
+      }
+      if (!hasLoadedYoutube) {
+        fetchYoutubeTracks().catch(() => {})
       }
     }
   }, [
     isQueueOpen,
     pickerOpen,
-    isYoutubeQueue,
-    youtubeTracks.length,
-    libraryTracks.length,
+    hasLoadedLibrary,
+    hasLoadedYoutube,
     fetchLibrary,
     fetchYoutubeTracks,
   ])
@@ -69,14 +71,15 @@ export function Queue() {
 
   const availableTracks = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
-    const sourcePool = isYoutubeQueue
-      ? youtubeTracks
-      : libraryTracks.filter(
-          (t) =>
-            t.sourceType !== 'youtube' && t.sourceType !== 'external' && t.type !== 'youtube',
-        )
+    const mergedMap = new Map()
+    for (const item of [...libraryTracks, ...youtubeTracks]) {
+      const id = item?.id || item?._id
+      if (id && !mergedMap.has(id)) {
+        mergedMap.set(id, item)
+      }
+    }
 
-    return sourcePool.filter((track) => {
+    return Array.from(mergedMap.values()).filter((track) => {
       const id = track.id || track._id
       if (!id || excludedIds.has(id)) return false
       if (!needle) return true
@@ -85,7 +88,7 @@ export function Queue() {
         (track.artist || '').toLowerCase().includes(needle)
       )
     })
-  }, [isYoutubeQueue, youtubeTracks, libraryTracks, excludedIds, searchQuery])
+  }, [youtubeTracks, libraryTracks, excludedIds, searchQuery])
 
   const handleClose = () => {
     setPickerOpen(false)
@@ -94,11 +97,7 @@ export function Queue() {
   }
 
   const handleAddTrack = (track) => {
-    const res = addToQueue(track)
-    if (res?.rejected) {
-      toast.info('Separate queues', 'YouTube and Echo songs cannot be mixed in the same queue.')
-      return
-    }
+    addToQueue(track)
     toast.info('Added to queue', track.title)
   }
 
@@ -157,9 +156,20 @@ export function Queue() {
                   <div className="flex items-center gap-3 rounded-2xl border border-echo-primary/30 bg-echo-primary/10 p-3">
                     <PlayerArtwork track={currentTrack} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-echo-text">
-                        {currentTrack.title}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-echo-text">
+                          {currentTrack.title}
+                        </p>
+                        <span
+                          className={
+                            isExternalTrack(currentTrack)
+                              ? 'shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight'
+                              : 'shrink-0 rounded bg-echo-secondary/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-secondary'
+                          }
+                        >
+                          {isExternalTrack(currentTrack) ? '▶ YouTube' : '🎵 Echo'}
+                        </span>
+                      </div>
                       <p className="truncate text-xs text-echo-muted">
                         {currentTrack.artist || 'Unknown Artist'}
                       </p>
@@ -197,7 +207,9 @@ export function Queue() {
                       />
                     </div>
 
-                    {isLibraryLoading && libraryTracks.length === 0 ? (
+                    {(isLibraryLoading || isYoutubeLoading) &&
+                    libraryTracks.length === 0 &&
+                    youtubeTracks.length === 0 ? (
                       <div className="flex items-center justify-center gap-2 py-5 text-xs text-echo-muted">
                         <Loader2 className="h-4 w-4 animate-spin text-echo-primary" />
                         <span>Loading songs...</span>
@@ -206,14 +218,13 @@ export function Queue() {
                       <p className="py-4 text-center text-xs text-echo-muted">
                         {searchQuery.trim()
                           ? 'No matching songs found.'
-                          : isYoutubeQueue
-                            ? 'No more YouTube tracks available.'
-                            : 'No more Echo songs available to add.'}
+                          : 'No more Echo or YouTube songs available to add.'}
                       </p>
                     ) : (
                       <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
                         {availableTracks.map((track) => {
                           const trackId = track.id || track._id
+                          const isYt = isExternalTrack(track)
                           return (
                             <li
                               key={trackId}
@@ -226,13 +237,15 @@ export function Queue() {
                                     <p className="truncate text-xs font-medium text-echo-text">
                                       {track.title}
                                     </p>
-                                    {(track.sourceType === 'youtube' ||
-                                      track.sourceType === 'external' ||
-                                      Boolean(track.youtubeId)) && (
-                                      <span className="shrink-0 rounded bg-echo-highlight/15 px-1 py-0.5 text-[9px] font-medium text-echo-highlight">
-                                        ▶ YouTube
-                                      </span>
-                                    )}
+                                    <span
+                                      className={
+                                        isYt
+                                          ? 'shrink-0 rounded bg-echo-highlight/15 px-1 py-0.5 text-[9px] font-medium text-echo-highlight'
+                                          : 'shrink-0 rounded bg-echo-secondary/15 px-1 py-0.5 text-[9px] font-medium text-echo-secondary'
+                                      }
+                                    >
+                                      {isYt ? '▶ YouTube' : '🎵 Echo'}
+                                    </span>
                                   </div>
                                   <p className="truncate text-[11px] text-echo-muted">
                                     {track.artist || 'Unknown Artist'}
@@ -296,13 +309,15 @@ export function Queue() {
                               <p className="truncate text-sm font-medium text-echo-text">
                                 {track.title}
                               </p>
-                              {(track.sourceType === 'youtube' ||
-                                track.sourceType === 'external' ||
-                                Boolean(track.youtubeId)) && (
-                                <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
-                                  ▶ YouTube
-                                </span>
-                              )}
+                              <span
+                                className={
+                                  isExternalTrack(track)
+                                    ? 'shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight'
+                                    : 'shrink-0 rounded bg-echo-secondary/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-secondary'
+                                }
+                              >
+                                {isExternalTrack(track) ? '▶ YouTube' : '🎵 Echo'}
+                              </span>
                             </div>
                             <p className="truncate text-xs text-echo-muted">
                               {track.artist || 'Unknown Artist'}

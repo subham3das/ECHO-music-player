@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { isExternalTrack } from '../utils/trackSource.js'
 import { useSettingsStore } from './settingsStore.js'
 
@@ -12,17 +13,24 @@ export function normalizePlayerTrack(track) {
   if (!track) return null
   const isYoutubeSource = isExternalTrack(track)
   const id = track.id || track._id
+  const thumbnail = track.thumbnail || track.coverImage || ''
+  const youtubeUrl = isYoutubeSource
+    ? track.youtubeUrl ||
+      track.externalUrl ||
+      (track.youtubeId ? `https://www.youtube.com/watch?v=${track.youtubeId}` : '')
+    : ''
 
   return {
     ...track,
     id,
     _id: track._id || id,
     type: isYoutubeSource ? 'youtube' : 'audio',
-    sourceType: isYoutubeSource ? 'external' : 'uploaded',
+    sourceType: isYoutubeSource ? 'youtube' : 'uploaded',
     title: track.title || 'Untitled Track',
     artist: track.artist || track.channel || 'Unknown Artist',
-    thumbnail: track.thumbnail || track.coverImage || '',
-    coverImage: track.coverImage || track.thumbnail || '',
+    thumbnail,
+    coverImage: track.coverImage || thumbnail,
+    ...(isYoutubeSource ? { youtubeUrl, externalUrl: youtubeUrl } : { audioUrl: track.audioUrl || '' }),
   }
 }
 
@@ -30,84 +38,80 @@ function getTrackId(track) {
   return track?.id || track?._id
 }
 
-export const usePlayerStore = create((set, get) => ({
-  currentTrack: null,
-  trackType: null,
-  queue: [],
-  history: [],
-  isPlaying: false,
-  currentTime: 0,
-  duration: 0,
-  volume: useSettingsStore.getState().defaultVolume ?? 0.85,
-  previousVolume: useSettingsStore.getState().defaultVolume ?? 0.85,
-  isMuted: false,
-  repeatMode: 'off',
-  shuffleMode: false,
-  isExpanded: false,
-  isQueueOpen: false,
-  isBuffering: false,
-  error: null,
-  seekTarget: 0,
-  seekVersion: 0,
+export const usePlayerStore = create()(
+  persist(
+    (set, get) => ({
+      currentTrack: null,
+      trackType: null,
+      queue: [],
+      history: [],
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      volume: useSettingsStore.getState().defaultVolume ?? 0.85,
+      previousVolume: useSettingsStore.getState().defaultVolume ?? 0.85,
+      isMuted: false,
+      repeatMode: 'off',
+      shuffleMode: false,
+      isExpanded: false,
+      isQueueOpen: false,
+      isBuffering: false,
+      error: null,
+      seekTarget: 0,
+      seekVersion: 0,
 
-  play: (rawTrack, queueTracks) => {
-    const state = get()
-    const track = normalizePlayerTrack(rawTrack)
+      play: (rawTrack, queueTracks) => {
+        const state = get()
+        const track = normalizePlayerTrack(rawTrack)
 
-    if (track) {
-      const targetId = getTrackId(track)
-      const currentId = getTrackId(state.currentTrack)
-      const switchedSource =
-        Boolean(state.currentTrack) && state.currentTrack.type !== track.type
+        if (track) {
+          const targetId = getTrackId(track)
+          const currentId = getTrackId(state.currentTrack)
 
-      const nextHistory =
-        !switchedSource && state.currentTrack && currentId !== targetId
-          ? [...state.history.slice(-49), state.currentTrack]
-          : []
+          const nextHistory =
+            state.currentTrack && currentId !== targetId
+              ? [...state.history.slice(-49), state.currentTrack]
+              : state.history
 
-      const normalizedQueueSource = Array.isArray(queueTracks)
-        ? queueTracks
-            .map(normalizePlayerTrack)
-            .filter((item) => item && item.type === track.type)
-        : switchedSource
-          ? []
-          : state.queue.filter((item) => item.type === track.type)
+          const normalizedQueueSource = Array.isArray(queueTracks)
+            ? queueTracks.map(normalizePlayerTrack).filter(Boolean)
+            : state.queue
 
-      const nextQueue = normalizedQueueSource.filter((item) => getTrackId(item) !== targetId)
+          const nextQueue = normalizedQueueSource.filter((item) => getTrackId(item) !== targetId)
 
-      set({
-        currentTrack: track,
-        trackType: track.type,
-        queue: nextQueue,
-        history: nextHistory,
-        isPlaying: true,
-        currentTime: 0,
-        duration: track.duration || 0,
-        isBuffering: true,
-        error: null,
-      })
-      return
-    }
+          set({
+            currentTrack: track,
+            trackType: track.type,
+            queue: nextQueue,
+            history: nextHistory,
+            isPlaying: true,
+            currentTime: 0,
+            duration: track.duration || 0,
+            isBuffering: true,
+            error: null,
+          })
+          return
+        }
 
-    if (state.currentTrack) {
-      set({ isPlaying: true, error: null })
-      return
-    }
+        if (state.currentTrack) {
+          set({ isPlaying: true, error: null })
+          return
+        }
 
-    if (state.queue.length > 0) {
-      const [first, ...rest] = state.queue
-      set({
-        currentTrack: first,
-        trackType: first.type,
-        queue: rest,
-        isPlaying: true,
-        currentTime: 0,
-        duration: first.duration || 0,
-        isBuffering: true,
-        error: null,
-      })
-    }
-  },
+        if (state.queue.length > 0) {
+          const [first, ...rest] = state.queue
+          set({
+            currentTrack: first,
+            trackType: first.type,
+            queue: rest,
+            isPlaying: true,
+            currentTime: 0,
+            duration: first.duration || 0,
+            isBuffering: true,
+            error: null,
+          })
+        }
+      },
 
   pause: () => set({ isPlaying: false }),
 
@@ -249,10 +253,6 @@ export const usePlayerStore = create((set, get) => ({
     if (!track) return { added: false, rejected: true }
     const targetId = getTrackId(track)
     const state = get()
-    const activeType = state.currentTrack?.type || state.queue[0]?.type
-    if (activeType && track.type !== activeType) {
-      return { added: false, rejected: true, reason: 'SOURCE_MISMATCH' }
-    }
     if (getTrackId(state.currentTrack) === targetId) return { added: false }
     if (state.queue.some((item) => getTrackId(item) === targetId)) return { added: false }
     set({ queue: [...state.queue, track] })
@@ -268,7 +268,7 @@ export const usePlayerStore = create((set, get) => ({
       set({
         currentTrack: track,
         trackType: track.type,
-        queue: state.queue.filter((item) => item.type === track.type && getTrackId(item) !== targetId),
+        queue: state.queue.filter((item) => getTrackId(item) !== targetId),
         isPlaying: true,
         currentTime: 0,
         duration: track.duration || 0,
@@ -276,9 +276,6 @@ export const usePlayerStore = create((set, get) => ({
         error: null,
       })
       return { added: true }
-    }
-    if (track.type !== state.currentTrack.type) {
-      return { added: false, rejected: true, reason: 'SOURCE_MISMATCH' }
     }
     if (getTrackId(state.currentTrack) === targetId) return { added: false }
     const filtered = state.queue.filter((item) => getTrackId(item) !== targetId)
@@ -356,4 +353,20 @@ export const usePlayerStore = create((set, get) => ({
       isBuffering: false,
       error: null,
     }),
-}))
+    }),
+    {
+      name: 'echo-player-queue',
+      partialize: (state) => ({
+        currentTrack: state.currentTrack ? normalizePlayerTrack(state.currentTrack) : null,
+        trackType: state.trackType,
+        queue: state.queue.map(normalizePlayerTrack).filter(Boolean),
+        history: state.history.map(normalizePlayerTrack).filter(Boolean),
+        volume: state.volume,
+        previousVolume: state.previousVolume,
+        isMuted: state.isMuted,
+        repeatMode: state.repeatMode,
+        shuffleMode: state.shuffleMode,
+      }),
+    },
+  ),
+)
