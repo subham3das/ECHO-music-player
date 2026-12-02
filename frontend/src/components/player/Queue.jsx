@@ -4,6 +4,7 @@ import { ArrowUpToLine, ListMusic, Loader2, Play, Plus, Search, Trash2, X } from
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
+import { useYoutubeStore } from '../../store/youtubeStore.js'
 import { formatDuration } from '../../utils/format'
 import { Button } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
@@ -22,22 +23,38 @@ export function Queue() {
   const libraryTracks = useLibraryStore((state) => state.tracks)
   const isLibraryLoading = useLibraryStore((state) => state.isLoading)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
+  const youtubeTracks = useYoutubeStore((state) => state.tracks)
+  const fetchYoutubeTracks = useYoutubeStore((state) => state.fetchTracks)
   const toast = useToast()
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const fetchedOnceRef = useRef(false)
 
+  const isYoutubeQueue = currentTrack?.type === 'youtube'
+
   useEffect(() => {
     if (!isQueueOpen) {
       fetchedOnceRef.current = false
       return
     }
-    if (pickerOpen && !fetchedOnceRef.current && libraryTracks.length === 0) {
+    if (pickerOpen && !fetchedOnceRef.current) {
       fetchedOnceRef.current = true
-      fetchLibrary().catch(() => {})
+      if (isYoutubeQueue && youtubeTracks.length === 0) {
+        fetchYoutubeTracks().catch(() => {})
+      } else if (!isYoutubeQueue && libraryTracks.length === 0) {
+        fetchLibrary().catch(() => {})
+      }
     }
-  }, [isQueueOpen, pickerOpen, libraryTracks.length, fetchLibrary])
+  }, [
+    isQueueOpen,
+    pickerOpen,
+    isYoutubeQueue,
+    youtubeTracks.length,
+    libraryTracks.length,
+    fetchLibrary,
+    fetchYoutubeTracks,
+  ])
 
   const excludedIds = useMemo(() => {
     const ids = new Set()
@@ -52,7 +69,11 @@ export function Queue() {
 
   const availableTracks = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
-    return libraryTracks.filter((track) => {
+    const sourcePool = isYoutubeQueue
+      ? youtubeTracks
+      : libraryTracks.filter((t) => t.sourceType !== 'youtube' && t.type !== 'youtube')
+
+    return sourcePool.filter((track) => {
       const id = track.id || track._id
       if (!id || excludedIds.has(id)) return false
       if (!needle) return true
@@ -61,7 +82,7 @@ export function Queue() {
         (track.artist || '').toLowerCase().includes(needle)
       )
     })
-  }, [libraryTracks, excludedIds, searchQuery])
+  }, [isYoutubeQueue, youtubeTracks, libraryTracks, excludedIds, searchQuery])
 
   const handleClose = () => {
     setPickerOpen(false)
@@ -70,7 +91,11 @@ export function Queue() {
   }
 
   const handleAddTrack = (track) => {
-    addToQueue(track)
+    const res = addToQueue(track)
+    if (res?.rejected) {
+      toast.info('Separate queues', 'YouTube and Echo songs cannot be mixed in the same queue.')
+      return
+    }
     toast.info('Added to queue', track.title)
   }
 
@@ -176,11 +201,11 @@ export function Queue() {
                       </div>
                     ) : availableTracks.length === 0 ? (
                       <p className="py-4 text-center text-xs text-echo-muted">
-                        {libraryTracks.length === 0
-                          ? 'No songs in your library yet.'
-                          : searchQuery.trim()
-                            ? 'No matching songs found.'
-                            : 'All library songs are already queued.'}
+                        {searchQuery.trim()
+                          ? 'No matching songs found.'
+                          : isYoutubeQueue
+                            ? 'No more YouTube tracks available.'
+                            : 'No more Echo songs available to add.'}
                       </p>
                     ) : (
                       <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">

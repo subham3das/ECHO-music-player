@@ -522,13 +522,13 @@ export function Library() {
 
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-xs font-medium text-echo-muted">
-            Library · {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} · Echo &amp; YT
+            Library · {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} · 🎵 Echo Audio
           </p>
           <h1 className="truncate text-2xl font-bold tracking-tight text-echo-text sm:text-3xl">
             My Library
           </h1>
           <p className="truncate text-sm text-echo-muted underline decoration-echo-border underline-offset-4">
-            Saved Echo Songs &amp; Links
+            Echo Uploaded Songs
           </p>
 
           <div className="flex items-center gap-2 pt-2">

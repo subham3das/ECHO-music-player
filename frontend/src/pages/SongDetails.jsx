@@ -84,9 +84,14 @@ export function SongDetails() {
   const songId = song?.id || song?._id
   const isSelected = Boolean(songId && (currentTrack?.id || currentTrack?._id) === songId)
   const isYoutube = song?.sourceType === 'youtube' || Boolean(song?.youtubeId)
-  const uploaderId = song?.uploadedBy?._id || song?.uploadedBy?.id || song?.uploadedBy
-  const isUploader = Boolean(user?.id && uploaderId && String(uploaderId) === String(user.id))
-  const uploaderBadges = Array.isArray(song?.uploadedBy?.badges) ? song.uploadedBy.badges : []
+  const uploaderId = !isYoutube
+    ? song?.uploadedBy?._id || song?.uploadedBy?.id || song?.uploadedBy
+    : ''
+  const ownerId = isYoutube
+    ? song?.sharedBy?._id || song?.sharedBy?.id || song?.uploadedBy?._id || song?.uploadedBy
+    : uploaderId
+  const isOwner = Boolean(user?.id && ownerId && String(ownerId) === String(user.id))
+  const uploaderBadges = !isYoutube && Array.isArray(song?.uploadedBy?.badges) ? song.uploadedBy.badges : []
   const artwork = resolveArtworkUrl(song)
 
   const handlePlay = () => {
@@ -145,7 +150,7 @@ export function SongDetails() {
 
             <div className="min-w-0 flex-1 space-y-2">
               <span className="inline-block rounded-full bg-echo-primary/15 px-2.5 py-0.5 text-[11px] font-medium text-echo-primary">
-                {isYoutube ? 'YouTube · In-app only' : 'Echo Audio'}
+                {isYoutube ? '▶ YouTube' : '🎵 Echo'}
               </span>
               <h1 className="text-2xl font-bold tracking-tight text-echo-text sm:text-3xl">
                 {song.title}
@@ -161,6 +166,11 @@ export function SongDetails() {
                   Album: <span className="text-echo-text">{song.album}</span>
                 </p>
               )}
+              {isYoutube && (
+                <p className="text-xs text-echo-highlight">
+                  This song is from YouTube and requires the YouTube player. Background playback is not supported.
+                </p>
+              )}
               {song.duration > 0 && (
                 <p className="text-xs tabular-nums text-echo-muted">
                   Duration: {formatDuration(song.duration)}
@@ -172,9 +182,13 @@ export function SongDetails() {
           <div className="grid grid-cols-1 gap-3 border-y border-echo-border py-4 sm:grid-cols-3">
             <div className="rounded-xl bg-echo-surface/70 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-echo-muted">
-                Uploaded to Echo by
+                {isYoutube ? 'Shared by' : 'Uploaded to Echo by'}
               </p>
-              {uploaderId ? (
+              {isYoutube ? (
+                <p className="mt-1 truncate text-sm font-semibold text-echo-text">
+                  {song.sharedBy?.name || 'Echo Member'}
+                </p>
+              ) : uploaderId ? (
                 <Link
                   to={`${ROUTES.UPLOADERS}/${uploaderId}`}
                   className="mt-1 block truncate text-sm font-semibold text-echo-text hover:underline"
@@ -201,15 +215,17 @@ export function SongDetails() {
               )}
             </div>
 
-            <div className="rounded-xl bg-echo-surface/70 p-3.5">
-              <p className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-echo-muted">
-                <Users className="h-3.5 w-3.5 text-echo-secondary" />
-                Added by
-              </p>
-              <p className="mt-1 text-sm font-semibold tabular-nums text-echo-text">
-                {song.addedByCount ?? 1} {(song.addedByCount ?? 1) === 1 ? 'user' : 'users'}
-              </p>
-            </div>
+            {!isYoutube && (
+              <div className="rounded-xl bg-echo-surface/70 p-3.5">
+                <p className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-echo-muted">
+                  <Users className="h-3.5 w-3.5 text-echo-secondary" />
+                  Added by
+                </p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-echo-text">
+                  {song.addedByCount ?? 1} {(song.addedByCount ?? 1) === 1 ? 'user' : 'users'}
+                </p>
+              </div>
+            )}
 
             <div className="rounded-xl bg-echo-surface/70 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-echo-muted">Plays</p>
@@ -239,25 +255,27 @@ export function SongDetails() {
               className="border border-echo-border bg-echo-surface/70"
             />
 
-            <LibraryButton
-              track={song}
-              size="lg"
-              onAfterToggle={(nextAdded) => {
-                setSong((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        inLibrary: nextAdded,
-                        addedByCount: Math.max(
-                          0,
-                          (prev.addedByCount ?? (nextAdded ? 0 : 1)) + (nextAdded ? 1 : -1),
-                        ),
-                      }
-                    : prev,
-                )
-              }}
-              className="border border-echo-border bg-echo-surface/70"
-            />
+            {!isYoutube && (
+              <LibraryButton
+                track={song}
+                size="lg"
+                onAfterToggle={(nextAdded) => {
+                  setSong((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          inLibrary: nextAdded,
+                          addedByCount: Math.max(
+                            0,
+                            (prev.addedByCount ?? (nextAdded ? 0 : 1)) + (nextAdded ? 1 : -1),
+                          ),
+                        }
+                      : prev,
+                  )
+                }}
+                className="border border-echo-border bg-echo-surface/70"
+              />
+            )}
 
             <Button
               variant="outline"
@@ -267,7 +285,7 @@ export function SongDetails() {
               Add to Playlist
             </Button>
 
-            {isUploader && !isYoutube && (
+            {isOwner && !isYoutube && (
               <Button
                 variant="ghost"
                 onClick={() => setIsEditOpen(true)}
@@ -277,7 +295,7 @@ export function SongDetails() {
               </Button>
             )}
 
-            {isUploader && (
+            {isOwner && (
               <Button
                 variant="ghost"
                 onClick={() => setIsDeleteOpen(true)}

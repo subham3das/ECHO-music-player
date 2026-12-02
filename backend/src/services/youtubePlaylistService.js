@@ -1,7 +1,7 @@
 import https from 'node:https'
 import { Song } from '../models/Song.js'
-import { User } from '../models/User.js'
 import { ApiError } from '../utils/ApiError.js'
+import { serializeSong } from '../utils/songPresenter.js'
 import { extractYoutubePlaylistId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
 
@@ -193,7 +193,7 @@ export async function importYoutubePlaylistForUser({
         coverImage: meta.coverImage,
         thumbnail: meta.thumbnail,
         sourceType: 'youtube',
-        visibility: 'private',
+        visibility: 'global',
         importKind: 'playlist',
         youtubeId: video.youtubeId,
         youtubeUrl: video.youtubeUrl,
@@ -202,16 +202,16 @@ export async function importYoutubePlaylistForUser({
         duration: meta.duration,
         mimeType: 'audio/mp4',
         uploadedBy: userId,
+        sharedBy: userId,
       }
     })
 
   const createdTracks = newDocs.length > 0 ? await Song.insertMany(newDocs) : []
-  const libSongIds = [...existing.map((doc) => doc._id), ...createdTracks.map((doc) => doc._id)]
-  if (libSongIds.length > 0) {
-    await User.updateOne(
-      { _id: userId },
-      { $addToSet: { librarySongs: { $each: libSongIds } } },
-    )
+  if (createdTracks.length > 0) {
+    await Song.populate(createdTracks, [
+      { path: 'sharedBy', select: 'name avatar' },
+      { path: 'uploadedBy', select: 'name avatar' },
+    ])
   }
 
   return {
@@ -221,6 +221,6 @@ export async function importYoutubePlaylistForUser({
     totalCount: videos.length,
     addedCount: createdTracks.length,
     skippedCount: videos.length - createdTracks.length,
-    tracks: createdTracks,
+    tracks: createdTracks.map((doc) => serializeSong(doc)),
   }
 }

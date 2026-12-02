@@ -17,8 +17,9 @@ export function isSongUploader(song, userId) {
 export function canUserReadSong(song, userId) {
   if (!song) return false
   if (isSongUploader(song, userId)) return true
+  if (song.sharedBy && song.sharedBy.toString() === userId?.toString()) return true
   const visibility = song.visibility || (song.sourceType === 'youtube' ? 'private' : 'global')
-  return song.sourceType !== 'youtube' && visibility === 'global'
+  return visibility === 'global'
 }
 
 export function formatUploader(uploadedBy) {
@@ -63,19 +64,22 @@ export function serializeSong(songDoc, { addedByCount, inLibrary } = {}) {
   const song = typeof songDoc?.toObject === 'function' ? songDoc.toObject() : songDoc
   if (!song) return null
   const id = song._id?.toString() || song.id
-  const sourceType = song.sourceType || (song.youtubeId ? 'youtube' : 'upload')
+  const rawSourceType = song.sourceType || (song.youtubeId ? 'youtube' : 'uploaded')
+  const isYoutube = rawSourceType === 'youtube'
+  const sourceType = isYoutube ? 'youtube' : 'uploaded'
   const artwork = song.coverImage || song.thumbnail || ''
-  const uploader = formatUploader(song.uploadedBy)
+  const uploader = isYoutube ? null : formatUploader(song.uploadedBy)
+  const sharer = isYoutube ? formatUploader(song.sharedBy || song.uploadedBy) : null
 
   return {
     id,
     _id: id,
-    type: sourceType === 'youtube' ? 'youtube' : 'audio',
+    type: isYoutube ? 'youtube' : 'audio',
     sourceType,
     importKind: song.importKind || '',
     title: song.title,
     artist: song.artist || 'Unknown Artist',
-    album: song.album || (sourceType === 'youtube' ? 'YouTube' : 'Unknown Album'),
+    album: song.album || (isYoutube ? 'YouTube' : 'Unknown Album'),
     genre: song.genre || '',
     year: song.year ?? null,
     thumbnail: song.thumbnail || artwork,
@@ -89,8 +93,9 @@ export function serializeSong(songDoc, { addedByCount, inLibrary } = {}) {
     youtubeUrl: song.youtubeUrl || '',
     youtubePlaylistId: song.youtubePlaylistId || '',
     sourcePlaylistName: song.sourcePlaylistName || '',
-    visibility: song.visibility || (sourceType === 'youtube' ? 'private' : 'global'),
+    visibility: song.visibility || (isYoutube ? 'private' : 'global'),
     uploadedBy: uploader,
+    sharedBy: sharer,
     playCount: song.playCount || 0,
     isFavorite: Boolean(song.isFavorite),
     ...(addedByCount !== undefined ? { addedByCount } : {}),

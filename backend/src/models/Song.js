@@ -44,8 +44,8 @@ const songSchema = new mongoose.Schema(
     },
     sourceType: {
       type: String,
-      enum: ['upload', 'youtube'],
-      default: 'upload',
+      enum: ['uploaded', 'upload', 'youtube'],
+      default: 'uploaded',
     },
     youtubeId: {
       type: String,
@@ -108,6 +108,11 @@ const songSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+    sharedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
     },
     visibility: {
       type: String,

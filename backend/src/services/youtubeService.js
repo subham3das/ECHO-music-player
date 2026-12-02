@@ -1,10 +1,14 @@
 import https from 'node:https'
 import { Song } from '../models/Song.js'
-import { User } from '../models/User.js'
+import { serializeSong } from '../utils/songPresenter.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
 import { deleteUserSong } from './songService.js'
 import { importYoutubePlaylistForUser } from './youtubePlaylistService.js'
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
 
 function fetchSingleVideoOembed(youtubeId) {
   return new Promise((resolve) => {
@@ -67,12 +71,13 @@ export async function saveYoutubeTrackForUser({
   const youtubeId = detected.videoId || extractYoutubeId(targetUrl)
 
   const existing = await Song.findOne({ uploadedBy: userId, youtubeId })
+    .populate('sharedBy', 'name avatar')
+    .populate('uploadedBy', 'name avatar')
   if (existing) {
-    await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: existing._id } })
     return {
       type: 'single',
       duplicate: true,
-      track: existing,
+      track: serializeSong(existing),
     }
   }
 
@@ -97,27 +102,67 @@ export async function saveYoutubeTrackForUser({
     coverImage: meta.coverImage,
     thumbnail: meta.thumbnail,
     sourceType: 'youtube',
-    visibility: 'private',
+    visibility: 'global',
     importKind: 'single',
     youtubeUrl: targetUrl,
     youtubeId,
     audioFile: '',
+    audioKey: '',
     duration: meta.duration,
     mimeType: 'audio/mp4',
     uploadedBy: userId,
+    sharedBy: userId,
   })
 
-  await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: track._id } })
+  await track.populate([
+    { path: 'sharedBy', select: 'name avatar' },
+    { path: 'uploadedBy', select: 'name avatar' },
+  ])
 
   return {
     type: 'single',
     duplicate: false,
-    track,
+    track: serializeSong(track),
   }
 }
 
 export async function listYoutubeTracksForUser(userId) {
-  return Song.find({ uploadedBy: userId, sourceType: 'youtube' }).sort({ createdAt: -1 })
+  const tracks = await Song.find({
+    sourceType: 'youtube',
+    $or: [{ sharedBy: userId }, { uploadedBy: userId }],
+  })
+    .populate('sharedBy', 'name avatar')
+    .populate('uploadedBy', 'name avatar')
+    .sort({ createdAt: -1 })
+
+  return tracks.map((track) => serializeSong(track))
+}
+
+export async function browseYoutubePicks({ search = '', limit = 30 } = {}) {
+  const safeLimit = Math.min(60, Math.max(1, Number.parseInt(limit, 10) || 30))
+  const filter = { sourceType: 'youtube' }
+  if (search?.trim()) {
+    const regex = new RegExp(escapeRegex(search.trim()), 'i')
+    filter.$or = [{ title: regex }, { artist: regex }, { album: regex }]
+  }
+
+  const docs = await Song.find(filter)
+    .populate('sharedBy', 'name avatar')
+    .populate('uploadedBy', 'name avatar')
+    .sort({ createdAt: -1 })
+    .limit(safeLimit * 2)
+
+  const seenYoutubeIds = new Set()
+  const uniqueDocs = []
+  for (const doc of docs) {
+    const key = doc.youtubeId || doc._id.toString()
+    if (seenYoutubeIds.has(key)) continue
+    seenYoutubeIds.add(key)
+    uniqueDocs.push(doc)
+    if (uniqueDocs.length >= safeLimit) break
+  }
+
+  return uniqueDocs.map((doc) => serializeSong(doc))
 }
 
 export async function deleteYoutubeTrackForUser(trackId, userId) {

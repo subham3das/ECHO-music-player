@@ -95,9 +95,18 @@ export function TrackCard({
   const isYoutube =
     track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
   const artwork = resolveArtworkUrl(track.thumbnail || track.coverImage || '')
-  const uploaderId = track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
-  const uploaderName = typeof track.uploadedBy === 'object' ? track.uploadedBy?.name : ''
-  const isUploader = Boolean(user?.id && uploaderId && String(uploaderId) === String(user.id))
+  const uploaderId = !isYoutube
+    ? track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
+    : ''
+  const uploaderName = !isYoutube && typeof track.uploadedBy === 'object' ? track.uploadedBy?.name : ''
+  const sharerId = isYoutube
+    ? track.sharedBy?._id || track.sharedBy?.id || track.uploadedBy?._id || track.uploadedBy?.id
+    : ''
+  const sharerName = isYoutube
+    ? track.sharedBy?.name || track.uploadedBy?.name || ''
+    : ''
+  const ownerId = isYoutube ? sharerId || track.uploadedBy : uploaderId
+  const isOwner = Boolean(user?.id && ownerId && String(ownerId) === String(user.id))
   const resolvedInLibrary = inLibrary !== undefined ? inLibrary : Boolean(track.inLibrary)
 
   const isLikedInStore = useFavoriteStore((state) =>
@@ -187,23 +196,30 @@ export function TrackCard({
                 : 'bg-echo-secondary/15 text-echo-secondary',
             )}
           >
-            {isYoutube ? 'YouTube' : 'Echo'}
+            {isYoutube ? '▶ YouTube' : '🎵 Echo'}
           </span>
         </div>
-        {!isYoutube && uploaderName && (
+        {isYoutube ? (
           <p className="mt-0.5 truncate text-[11px] text-echo-muted/80" onClick={(e) => e.stopPropagation()}>
-            Uploaded to Echo by{' '}
-            {uploaderId ? (
-              <Link
-                to={`${ROUTES.UPLOADERS}/${uploaderId}`}
-                className="font-medium text-echo-text/90 hover:underline"
-              >
-                {uploaderName}
-              </Link>
-            ) : (
-              uploaderName
-            )}
+            {sharerName ? `Shared by ${sharerName} · ` : ''}
+            YouTube player only
           </p>
+        ) : (
+          uploaderName && (
+            <p className="mt-0.5 truncate text-[11px] text-echo-muted/80" onClick={(e) => e.stopPropagation()}>
+              Uploaded to Echo by{' '}
+              {uploaderId ? (
+                <Link
+                  to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                  className="font-medium text-echo-text/90 hover:underline"
+                >
+                  {uploaderName}
+                </Link>
+              ) : (
+                uploaderName
+              )}
+            </p>
+          )
         )}
         {!isList &&
           track.album &&
@@ -234,7 +250,7 @@ export function TrackCard({
             size="sm"
             onToggle={onFavorite}
           />
-          <LibraryButton track={track} size="sm" />
+          {!isYoutube && <LibraryButton track={track} size="sm" />}
           <div ref={menuRef} className="relative" onClick={(e) => e.stopPropagation()}>
             <Button
               variant="ghost"
@@ -365,7 +381,7 @@ export function TrackCard({
                       Add to Playlist
                     </button>
                   )}
-                  {onEdit && !isYoutube && isUploader && (
+                  {onEdit && !isYoutube && isOwner && (
                     <button
                       type="button"
                       onClick={() => {
@@ -391,7 +407,7 @@ export function TrackCard({
                       Remove from playlist
                     </button>
                   )}
-                  {onDelete && isUploader && (
+                  {onDelete && isOwner && (
                     <button
                       type="button"
                       onClick={() => {

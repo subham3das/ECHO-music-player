@@ -40,7 +40,13 @@ export async function addFavoriteForUser(userId, itemId) {
     { user: userId, song: song._id },
     { $setOnInsert: { user: userId, song: song._id } },
     { upsert: true, new: true },
-  ).populate({ path: 'song', populate: { path: 'uploadedBy', select: 'name avatar' } })
+  ).populate({
+    path: 'song',
+    populate: [
+      { path: 'uploadedBy', select: 'name avatar' },
+      { path: 'sharedBy', select: 'name avatar' },
+    ],
+  })
 }
 
 export async function removeFavoriteForUser(userId, itemId) {
@@ -55,7 +61,13 @@ export async function removeFavoriteForUser(userId, itemId) {
 export async function listUserFavorites(userId) {
   const rows = await Favorite.find({ user: userId })
     .sort({ createdAt: -1 })
-    .populate({ path: 'song', populate: { path: 'uploadedBy', select: 'name avatar' } })
+    .populate({
+      path: 'song',
+      populate: [
+        { path: 'uploadedBy', select: 'name avatar' },
+        { path: 'sharedBy', select: 'name avatar' },
+      ],
+    })
     .populate('youtubeTrack')
 
   return rows.filter((row) => Boolean(row.song || row.youtubeTrack))

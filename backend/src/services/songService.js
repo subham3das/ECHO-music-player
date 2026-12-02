@@ -38,6 +38,8 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+const UPLOADED_SOURCE_TYPES = { $in: ['uploaded', 'upload'] }
+
 function parseOptionalYear(rawYear) {
   if (rawYear === undefined) return undefined
   if (rawYear === null || String(rawYear).trim() === '') return null
@@ -107,7 +109,7 @@ export async function createUploadedSong({
 
     const existing = await Song.findOne({
       uploadedBy: userId,
-      sourceType: 'upload',
+      sourceType: UPLOADED_SOURCE_TYPES,
       title: new RegExp(`^${escapeRegex(finalMeta.title)}$`, 'i'),
       artist: new RegExp(`^${escapeRegex(finalMeta.artist)}$`, 'i'),
     })
@@ -153,7 +155,7 @@ export async function createUploadedSong({
         mimeType: audioMimeType,
         uploadedBy: userId,
         visibility: 'global',
-        sourceType: 'upload',
+        sourceType: 'uploaded',
       })
 
       await User.updateOne({ _id: userId }, { $addToSet: { librarySongs: song._id } })
@@ -264,7 +266,7 @@ export async function listUserSongs({ userId, search, artist, page = 1, limit = 
   const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20))
   const skip = (safePage - 1) * safeLimit
 
-  const filter = { uploadedBy: userId }
+  const filter = { uploadedBy: userId, sourceType: UPLOADED_SOURCE_TYPES }
 
   if (search?.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
@@ -302,7 +304,9 @@ export async function getSongForUser(songId, userId, { requireOwner = false } = 
     throw new ApiError(400, 'Invalid song ID', 'INVALID_ID')
   }
 
-  const song = await Song.findById(songId).populate('uploadedBy', 'name avatar')
+  const song = await Song.findById(songId)
+    .populate('uploadedBy', 'name avatar')
+    .populate('sharedBy', 'name avatar')
   if (!song) {
     throw new ApiError(404, 'Song not found', 'SONG_NOT_FOUND')
   }
@@ -321,10 +325,11 @@ export async function getSongForUser(songId, userId, { requireOwner = false } = 
 export async function getSongDetailsForUser(songId, userId) {
   const song = await getSongForUser(songId, userId)
   const uploaderId = song.uploadedBy?._id || song.uploadedBy
+  const isYoutube = song.sourceType === 'youtube'
   const [countsMap, inLibrary, uploaderMeta] = await Promise.all([
     getAddedByCountMap([song._id]),
-    User.exists({ _id: userId, librarySongs: song._id }),
-    uploaderId ? getUploaderStatsSummary(uploaderId) : null,
+    isYoutube ? false : User.exists({ _id: userId, librarySongs: song._id }),
+    !isYoutube && uploaderId ? getUploaderStatsSummary(uploaderId) : null,
   ])
 
   const serialized = serializeSong(song, {
@@ -351,7 +356,7 @@ export async function browseGlobalSongs({
   page = 1,
   limit = 24,
 }) {
-  const baseFilter = { sourceType: 'upload', visibility: 'global' }
+  const baseFilter = { sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' }
   if (search?.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
     baseFilter.$or = [{ title: regex }, { artist: regex }, { album: regex }]
@@ -493,11 +498,11 @@ export async function getHomeFeedForUser(userId) {
           .sort({ createdAt: -1 })
           .limit(12)
       : [],
-    Song.find({ sourceType: 'upload', visibility: 'global' })
+    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
       .populate('uploadedBy', 'name avatar')
       .sort({ playCount: -1, createdAt: -1 })
       .limit(8),
-    Song.find({ sourceType: 'upload', visibility: 'global' })
+    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
       .populate('uploadedBy', 'name avatar')
       .sort({ playCount: -1, createdAt: -1 })
       .limit(24),
@@ -544,7 +549,7 @@ export async function getHomeFeedForUser(userId) {
 
 async function getContributorOrderMap() {
   const earliest = await Song.aggregate([
-    { $match: { sourceType: 'upload', visibility: 'global' } },
+    { $match: { sourceType: { $in: ['uploaded', 'upload'] }, visibility: 'global' } },
     { $group: { _id: '$uploadedBy', firstUploadAt: { $min: '$createdAt' } } },
     { $sort: { firstUploadAt: 1 } },
     { $limit: 50 },
@@ -560,7 +565,7 @@ async function getCommunityAddsByUploaderMap(uploaderObjectIds = []) {
   if (uploaderObjectIds.length === 0) return new Map()
   const uploaderSongs = await Song.find({
     uploadedBy: { $in: uploaderObjectIds },
-    sourceType: 'upload',
+    sourceType: UPLOADED_SOURCE_TYPES,
     visibility: 'global',
   })
     .select('_id uploadedBy')
@@ -582,7 +587,7 @@ async function getUploaderStatsSummary(uploaderId) {
   if (!mongoose.isValidObjectId(uploaderId)) return null
   const uid = new mongoose.Types.ObjectId(uploaderId.toString())
   const [songsUploaded, addsMap, orderMap] = await Promise.all([
-    Song.countDocuments({ uploadedBy: uid, sourceType: 'upload', visibility: 'global' }),
+    Song.countDocuments({ uploadedBy: uid, sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' }),
     getCommunityAddsByUploaderMap([uid]),
     getContributorOrderMap(),
   ])
@@ -605,7 +610,7 @@ export async function getUploaderProfileForUser(uploaderId, viewerId) {
   }
 
   const [songDocs, stats] = await Promise.all([
-    Song.find({ uploadedBy: uploaderId, sourceType: 'upload', visibility: 'global' })
+    Song.find({ uploadedBy: uploaderId, sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
       .populate('uploadedBy', 'name avatar')
       .sort({ createdAt: -1 })
       .limit(50),
@@ -637,7 +642,7 @@ export async function getTopUploadersLeaderboard(limit = 50) {
   const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50))
   const [rows, orderMap] = await Promise.all([
     Song.aggregate([
-      { $match: { sourceType: 'upload', visibility: 'global' } },
+      { $match: { sourceType: { $in: ['uploaded', 'upload'] }, visibility: 'global' } },
       {
         $group: {
           _id: '$uploadedBy',

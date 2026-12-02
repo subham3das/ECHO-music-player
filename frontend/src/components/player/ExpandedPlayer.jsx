@@ -114,6 +114,16 @@ export function ExpandedPlayer() {
               </div>
 
               <div className="min-w-0 flex-1 text-center">
+                <span
+                  className={cn(
+                    'mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium',
+                    currentTrack.type === 'youtube'
+                      ? 'bg-echo-highlight/15 text-echo-highlight'
+                      : 'bg-echo-secondary/15 text-echo-secondary',
+                  )}
+                >
+                  {currentTrack.type === 'youtube' ? '▶ YouTube' : '🎵 Echo'}
+                </span>
                 <h2 className="truncate text-[22px] sm:text-2xl font-bold tracking-tight text-echo-text">
                   {currentTrack.title}
                 </h2>
@@ -121,8 +131,11 @@ export function ExpandedPlayer() {
                   {currentTrack.artist || 'Unknown Artist'}
                 </p>
                 {currentTrack.type === 'youtube' ? (
-                  <p className="mt-0.5 text-[11px] font-medium text-echo-highlight">
-                    YouTube · In-app foreground playback only
+                  <p className="mt-0.5 text-[11px] text-echo-highlight/90">
+                    {currentTrack.sharedBy?.name
+                      ? `Shared by ${currentTrack.sharedBy.name} · `
+                      : ''}
+                    Background playback is not supported
                   </p>
                 ) : (
                   currentTrack.uploadedBy?.name && (
@@ -145,7 +158,9 @@ export function ExpandedPlayer() {
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
-                <LibraryButton track={currentTrack} size="lg" />
+                {currentTrack.type !== 'youtube' && (
+                  <LibraryButton track={currentTrack} size="lg" />
+                )}
                 <button
                   type="button"
                   onClick={toggleQueueOpen}

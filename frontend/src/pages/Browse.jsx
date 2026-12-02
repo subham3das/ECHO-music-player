@@ -1,30 +1,31 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Compass, Flame, Pause, Play, Search, TrendingUp, Upload } from 'lucide-react'
+import { Compass, Flame, Pause, Play, Plus, Search, TrendingUp, Upload, Video } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { FavoriteButton } from '../components/common/FavoriteButton'
 import { LibraryButton } from '../components/common/LibraryButton'
 import { Button, Card, ErrorMessage, Input, PageHeader, Skeleton, Tabs } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import * as songService from '../services/songService.js'
+import * as youtubeService from '../services/youtubeService.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
-const SECTION_TABS = [
+const SOURCE_TABS = [
+  { label: 'Echo Music (Uploaded)', value: 'uploaded' },
+  { label: 'YouTube Picks', value: 'youtube' },
+]
+
+const ECHO_SECTION_TABS = [
   { label: 'All', value: 'all' },
   { label: 'Recently Uploaded', value: 'recent' },
   { label: 'Trending Songs', value: 'trending' },
   { label: 'Popular Songs', value: 'popular' },
 ]
 
-function BrowseSongCard({
-  song,
-  isSelected,
-  isPlaying,
-  onPlay,
-}) {
+function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
   const id = song.id || song._id
   const artwork = resolveArtworkUrl(song)
   const uploaderId = song.uploadedBy?._id || song.uploadedBy?.id || song.uploadedBy
@@ -58,15 +59,20 @@ function BrowseSongCard({
         </Link>
 
         <div className="min-w-0 flex-1">
-          <Link
-            to={`${ROUTES.SONG_DETAIL}/${id}`}
-            className={cn(
-              'block truncate text-sm font-semibold hover:underline',
-              isSelected ? 'text-echo-primary' : 'text-echo-text',
-            )}
-          >
-            {song.title}
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <Link
+              to={`${ROUTES.SONG_DETAIL}/${id}`}
+              className={cn(
+                'truncate text-sm font-semibold hover:underline',
+                isSelected ? 'text-echo-primary' : 'text-echo-text',
+              )}
+            >
+              {song.title}
+            </Link>
+            <span className="shrink-0 rounded bg-echo-secondary/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-secondary">
+              🎵 Echo
+            </span>
+          </div>
           <p className="mt-0.5 truncate text-xs font-medium text-echo-text/85">
             {song.artist || 'Unknown Artist'}
           </p>
@@ -115,6 +121,88 @@ function BrowseSongCard({
   )
 }
 
+function YoutubePickCard({ track, isSelected, isPlaying, onPlay }) {
+  const id = track.id || track._id
+  const artwork = resolveArtworkUrl(track)
+  const sharerName = track.sharedBy?.name || 'Echo Member'
+
+  return (
+    <Card
+      variant="glass"
+      className={cn(
+        'flex flex-col justify-between gap-3 p-4 transition-colors',
+        isSelected && 'border-echo-highlight/50 bg-echo-highlight/10',
+      )}
+    >
+      <div className="flex items-start gap-3.5">
+        <Link
+          to={`${ROUTES.SONG_DETAIL}/${id}`}
+          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border bg-gradient-to-br from-echo-highlight/20 via-echo-surface to-echo-primary/15"
+        >
+          {artwork ? (
+            <img
+              src={artwork}
+              alt={track.title}
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-echo-highlight">
+              <Video className="h-6 w-6" />
+            </div>
+          )}
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <Link
+              to={`${ROUTES.SONG_DETAIL}/${id}`}
+              className={cn(
+                'truncate text-sm font-semibold hover:underline',
+                isSelected ? 'text-echo-highlight' : 'text-echo-text',
+              )}
+            >
+              {track.title}
+            </Link>
+            <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
+              ▶ YouTube
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs font-medium text-echo-text/85">
+            {track.artist || 'Unknown Artist'}
+          </p>
+          <p className="mt-1 truncate text-[11px] text-echo-muted">
+            Shared by: <span className="font-medium text-echo-text/90">{sharerName}</span>
+          </p>
+          <p className="mt-1 text-[11px] leading-snug text-echo-muted/85">
+            This song is from YouTube and requires the YouTube player. Background playback is not supported.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-echo-border pt-3">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => onPlay(track)}
+          leftIcon={
+            isSelected && isPlaying ? (
+              <Pause className="h-3.5 w-3.5" />
+            ) : (
+              <Play className="ml-0.5 h-3.5 w-3.5" />
+            )
+          }
+          className="flex-1"
+        >
+          {isSelected && isPlaying ? 'Pause' : 'Play in app'}
+        </Button>
+
+        <FavoriteButton track={track} size="md" />
+      </div>
+    </Card>
+  )
+}
+
 export function Browse() {
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
 
@@ -123,10 +211,12 @@ export function Browse() {
   const playTrack = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
 
+  const [sourceTab, setSourceTab] = useState('uploaded')
   const [section, setSection] = useState('all')
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [youtubePicks, setYoutubePicks] = useState([])
   const [feeds, setFeeds] = useState({
     recentlyUploaded: [],
     trending: [],
@@ -138,6 +228,15 @@ export function Browse() {
     setIsLoading(true)
     setError(null)
     try {
+      if (sourceTab === 'youtube') {
+        const tracks = await youtubeService.browseYoutubePicks({
+          search: search.trim() || undefined,
+          limit: 40,
+        })
+        setYoutubePicks(tracks || [])
+        return
+      }
+
       const data = await songService.browseSongs({
         section,
         search: search.trim() || undefined,
@@ -157,11 +256,11 @@ export function Browse() {
         }))
       }
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Failed to load community songs.')
+      setError(err?.response?.data?.message || err?.message || 'Failed to load browse feed.')
     } finally {
       setIsLoading(false)
     }
-  }, [section, search])
+  }, [sourceTab, section, search])
 
   useEffect(() => {
     fetchLibrary().catch(() => {})
@@ -218,25 +317,43 @@ export function Browse() {
     <section className="min-w-0 space-y-7">
       <PageHeader
         title="Browse Songs"
-        description="Discover songs uploaded by the Echo community. Original artists and uploaders remain separate."
+        description="Echo uploaded audio and shared YouTube link picks are kept completely separate."
         actions={
-          <Link to={ROUTES.UPLOAD}>
-            <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
-          </Link>
+          sourceTab === 'youtube' ? (
+            <Link to={ROUTES.YOUTUBE}>
+              <Button variant="secondary" leftIcon={<Plus className="h-4 w-4" />}>
+                Share YouTube Link
+              </Button>
+            </Link>
+          ) : (
+            <Link to={ROUTES.UPLOAD}>
+              <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
+            </Link>
+          )
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs items={SECTION_TABS} activeValue={section} onChange={setSection} />
-        <div className="w-full sm:w-72">
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search songs, artists, albums..."
-            leftIcon={<Search className="h-4 w-4" />}
-            aria-label="Search community songs"
-          />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs items={SOURCE_TABS} activeValue={sourceTab} onChange={setSourceTab} />
+          <div className="w-full sm:w-72">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                sourceTab === 'youtube'
+                  ? 'Search YouTube Picks...'
+                  : 'Search Echo uploaded songs...'
+              }
+              leftIcon={<Search className="h-4 w-4" />}
+              aria-label="Search community songs"
+            />
+          </div>
         </div>
+
+        {sourceTab === 'uploaded' && (
+          <Tabs items={ECHO_SECTION_TABS} activeValue={section} onChange={setSection} />
+        )}
       </div>
 
       <ErrorMessage message={error} />
@@ -247,6 +364,42 @@ export function Browse() {
           <Skeleton className="h-36 w-full" />
           <Skeleton className="h-36 w-full hidden lg:block" />
         </div>
+      ) : sourceTab === 'youtube' ? (
+        youtubePicks.length > 0 ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Video className="h-4 w-4 text-echo-highlight" />
+              <h2 className="text-lg font-semibold text-echo-text">YouTube Picks</h2>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {youtubePicks.map((track) => {
+                const id = track.id || track._id
+                return (
+                  <YoutubePickCard
+                    key={`yt-pick-${id}`}
+                    track={track}
+                    isSelected={(currentTrack?.id || currentTrack?._id) === id}
+                    isPlaying={isPlaying}
+                    onPlay={(item) => handlePlay(item, youtubePicks)}
+                  />
+                )
+              })}
+            </div>
+          </div>
+        ) : (
+          <Card variant="glass" className="flex flex-col items-center justify-center py-14 text-center">
+            <Video className="h-10 w-10 text-echo-highlight" />
+            <h2 className="mt-4 text-lg font-semibold text-echo-text">No YouTube Picks yet</h2>
+            <p className="mt-1 max-w-sm text-sm text-echo-muted">
+              Share a YouTube music link in the YouTube section for in-app playback.
+            </p>
+            <Link to={ROUTES.YOUTUBE} className="mt-4">
+              <Button variant="secondary" leftIcon={<Plus className="h-4 w-4" />}>
+                Share YouTube Link
+              </Button>
+            </Link>
+          </Card>
+        )
       ) : section === 'all' ? (
         hasAnyAllSongs ? (
           <div className="space-y-9">
@@ -269,17 +422,17 @@ export function Browse() {
         ) : (
           <Card variant="glass" className="flex flex-col items-center justify-center py-14 text-center">
             <Compass className="h-10 w-10 text-echo-muted" />
-            <h2 className="mt-4 text-lg font-semibold text-echo-text">No global songs found</h2>
+            <h2 className="mt-4 text-lg font-semibold text-echo-text">No Echo uploaded songs found</h2>
             <p className="mt-1 max-w-sm text-sm text-echo-muted">
               {search
                 ? 'Try a different song title or artist name.'
-                : 'Be the first to upload an audio track to the Echo community library.'}
+                : 'Be one of the first contributors to upload an audio track to Echo.'}
             </p>
           </Card>
         )
       ) : feeds.songs.length > 0 ? (
         renderSection(
-          SECTION_TABS.find((t) => t.value === section)?.label || 'Songs',
+          ECHO_SECTION_TABS.find((t) => t.value === section)?.label || 'Songs',
           <Compass className="h-4 w-4 text-echo-primary" />,
           feeds.songs,
         )

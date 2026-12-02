@@ -118,8 +118,8 @@ export function YouTube() {
   return (
     <section className="min-w-0 space-y-6">
       <PageHeader
-        title="YouTube Links"
-        description={`${tracks.length} saved ${tracks.length === 1 ? 'track' : 'tracks'} — in-app foreground playback only (no background or offline playback).`}
+        title="YouTube Picks"
+        description={`${tracks.length} shared ${tracks.length === 1 ? 'link' : 'links'} — plays inside the app using the YouTube player. Background playback is not supported.`}
         actions={
           <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setIsAddOpen(true)}>
             Add URL

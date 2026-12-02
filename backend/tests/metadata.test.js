@@ -398,14 +398,34 @@ describe('Echo Unified Metadata System & Duplicate Protection', () => {
     })
     const libBody = await libRes.json()
     assert.equal(libRes.status, 200)
-    assert.ok(libBody.data.tracks.length >= 4)
+    assert.ok(libBody.data.tracks.length >= 2)
 
     for (const item of libBody.data.tracks) {
       assert.ok(item.id)
-      assert.ok(item.type === 'audio' || item.type === 'youtube')
+      assert.equal(item.type, 'audio')
+      assert.equal(item.sourceType, 'uploaded')
       assert.ok(item.title)
       assert.ok(item.artist)
       assert.ok(item.album)
+      assert.ok(item.thumbnail)
+      assert.equal(typeof item.duration, 'number')
+    }
+
+    const ytListRes = await fetch(`${baseUrl}/youtube`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const ytListBody = await ytListRes.json()
+    assert.equal(ytListRes.status, 200)
+    assert.equal(ytListBody.data.tracks.length, 2)
+
+    for (const item of ytListBody.data.tracks) {
+      assert.ok(item.id)
+      assert.equal(item.type, 'youtube')
+      assert.equal(item.sourceType, 'youtube')
+      assert.ok(item.sharedBy?.name)
+      assert.equal(item.uploadedBy, null)
+      assert.ok(item.title)
+      assert.ok(item.artist)
       assert.ok(item.thumbnail)
       assert.equal(typeof item.duration, 'number')
     }

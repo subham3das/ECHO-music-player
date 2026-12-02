@@ -74,13 +74,25 @@ export function FloatingPlayer() {
               </button>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-echo-text">
-                  {currentTrack.title}
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-semibold text-echo-text">
+                    {currentTrack.title}
+                  </p>
+                  <span
+                    className={cn(
+                      'shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium leading-none',
+                      currentTrack.type === 'youtube'
+                        ? 'bg-echo-highlight/15 text-echo-highlight'
+                        : 'bg-echo-secondary/15 text-echo-secondary',
+                    )}
+                  >
+                    {currentTrack.type === 'youtube' ? '▶ YouTube' : '🎵 Echo'}
+                  </span>
+                </div>
                 <p className="truncate text-xs text-echo-muted">
                   {currentTrack.artist || 'Unknown Artist'}
                   {currentTrack.type === 'youtube'
-                    ? ' · YouTube (in-app)'
+                    ? ' · In-app only'
                     : currentTrack.uploadedBy?.name
                       ? ` · Uploaded to Echo by ${currentTrack.uploadedBy.name}`
                       : ''}
@@ -95,7 +107,9 @@ export function FloatingPlayer() {
 
               <div className="flex shrink-0 items-center gap-0.5">
                 <FavoriteButton track={currentTrack} size="sm" />
-                <LibraryButton track={currentTrack} size="sm" />
+                {currentTrack.type !== 'youtube' && (
+                  <LibraryButton track={currentTrack} size="sm" />
+                )}
               </div>
             </div>
 

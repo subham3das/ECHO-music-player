@@ -21,7 +21,7 @@ export function normalizePlayerTrack(track) {
     id,
     _id: track._id || id,
     type: isYoutubeSource ? 'youtube' : 'audio',
-    sourceType: track.sourceType || (isYoutubeSource ? 'youtube' : 'upload'),
+    sourceType: isYoutubeSource ? 'youtube' : 'uploaded',
     title: track.title || 'Untitled Track',
     artist: track.artist || track.channel || 'Unknown Artist',
     thumbnail: track.thumbnail || track.coverImage || '',
@@ -60,14 +60,21 @@ export const usePlayerStore = create((set, get) => ({
     if (track) {
       const targetId = getTrackId(track)
       const currentId = getTrackId(state.currentTrack)
+      const switchedSource =
+        Boolean(state.currentTrack) && state.currentTrack.type !== track.type
+
       const nextHistory =
-        state.currentTrack && currentId !== targetId
+        !switchedSource && state.currentTrack && currentId !== targetId
           ? [...state.history.slice(-49), state.currentTrack]
-          : state.history
+          : []
 
       const normalizedQueueSource = Array.isArray(queueTracks)
-        ? queueTracks.map(normalizePlayerTrack).filter(Boolean)
-        : state.queue
+        ? queueTracks
+            .map(normalizePlayerTrack)
+            .filter((item) => item && item.type === track.type)
+        : switchedSource
+          ? []
+          : state.queue.filter((item) => item.type === track.type)
 
       const nextQueue = normalizedQueueSource.filter((item) => getTrackId(item) !== targetId)
 
@@ -242,35 +249,44 @@ export const usePlayerStore = create((set, get) => ({
 
   addToQueue: (rawTrack) => {
     const track = normalizePlayerTrack(rawTrack)
-    if (!track) return
+    if (!track) return { added: false, rejected: true }
     const targetId = getTrackId(track)
-    set((state) => {
-      if (getTrackId(state.currentTrack) === targetId) return state
-      if (state.queue.some((item) => getTrackId(item) === targetId)) return state
-      return { queue: [...state.queue, track] }
-    })
+    const state = get()
+    const activeType = state.currentTrack?.type || state.queue[0]?.type
+    if (activeType && track.type !== activeType) {
+      return { added: false, rejected: true, reason: 'SOURCE_MISMATCH' }
+    }
+    if (getTrackId(state.currentTrack) === targetId) return { added: false }
+    if (state.queue.some((item) => getTrackId(item) === targetId)) return { added: false }
+    set({ queue: [...state.queue, track] })
+    return { added: true }
   },
 
   playNext: (rawTrack) => {
     const track = normalizePlayerTrack(rawTrack)
-    if (!track) return
+    if (!track) return { added: false, rejected: true }
     const targetId = getTrackId(track)
-    set((state) => {
-      if (!state.currentTrack) {
-        return {
-          currentTrack: track,
-          trackType: track.type,
-          isPlaying: true,
-          currentTime: 0,
-          duration: track.duration || 0,
-          isBuffering: true,
-          error: null,
-        }
-      }
-      if (getTrackId(state.currentTrack) === targetId) return state
-      const filtered = state.queue.filter((item) => getTrackId(item) !== targetId)
-      return { queue: [track, ...filtered] }
-    })
+    const state = get()
+    if (!state.currentTrack) {
+      set({
+        currentTrack: track,
+        trackType: track.type,
+        queue: state.queue.filter((item) => item.type === track.type && getTrackId(item) !== targetId),
+        isPlaying: true,
+        currentTime: 0,
+        duration: track.duration || 0,
+        isBuffering: true,
+        error: null,
+      })
+      return { added: true }
+    }
+    if (track.type !== state.currentTrack.type) {
+      return { added: false, rejected: true, reason: 'SOURCE_MISMATCH' }
+    }
+    if (getTrackId(state.currentTrack) === targetId) return { added: false }
+    const filtered = state.queue.filter((item) => getTrackId(item) !== targetId)
+    set({ queue: [track, ...filtered] })
+    return { added: true }
   },
 
   removeFromQueue: (trackId) =>

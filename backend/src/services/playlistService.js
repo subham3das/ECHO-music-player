@@ -6,7 +6,13 @@ import { assertValidObjectId, findOwnedDocument } from '../utils/ownership.js'
 import { canUserReadSong } from '../utils/songPresenter.js'
 
 const PLAYLIST_POPULATE = [
-  { path: 'songs', populate: { path: 'uploadedBy', select: 'name avatar' } },
+  {
+    path: 'songs',
+    populate: [
+      { path: 'uploadedBy', select: 'name avatar' },
+      { path: 'sharedBy', select: 'name avatar' },
+    ],
+  },
   'youtubeTracks',
 ]
 

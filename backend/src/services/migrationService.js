@@ -77,6 +77,10 @@ export async function migrateLegacyYoutubeTracksToSongs() {
     }
 
     await Song.collection.updateMany(
+      { sourceType: 'upload' },
+      { $set: { sourceType: 'uploaded' } },
+    )
+    await Song.collection.updateMany(
       { visibility: { $exists: false }, sourceType: 'youtube' },
       { $set: { visibility: 'private' } },
     )
@@ -85,12 +89,26 @@ export async function migrateLegacyYoutubeTracksToSongs() {
       { $set: { visibility: 'global' } },
     )
 
+    // Remove YouTube song IDs from User.librarySongs so uploaded library stays purely Echo audio
+    const ytSongIds = await Song.find({ sourceType: 'youtube' }).distinct('_id')
+    if (ytSongIds.length > 0) {
+      await User.updateMany(
+        { librarySongs: { $in: ytSongIds } },
+        { $pull: { librarySongs: { $in: ytSongIds } } },
+      )
+    }
+
     const uninitializedUsers = await User.collection
       .find({ librarySongs: { $exists: false } }, { projection: { _id: 1 } })
       .toArray()
 
     for (const rawUser of uninitializedUsers) {
-      const userSongs = await Song.find({ uploadedBy: rawUser._id }).select('_id').lean()
+      const userSongs = await Song.find({
+        uploadedBy: rawUser._id,
+        sourceType: { $ne: 'youtube' },
+      })
+        .select('_id')
+        .lean()
       await User.updateOne(
         { _id: rawUser._id },
         { $set: { librarySongs: userSongs.map((s) => s._id) } },

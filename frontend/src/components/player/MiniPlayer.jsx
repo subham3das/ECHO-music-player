@@ -44,9 +44,14 @@ export function MiniPlayer() {
               <div className="flex min-w-0 items-center gap-3">
                 <PlayerArtwork track={currentTrack} isBuffering={isBuffering} size="sm" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-echo-text">
-                    {currentTrack.title}
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-sm font-semibold text-echo-text">
+                      {currentTrack.title}
+                    </p>
+                    <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium leading-none bg-echo-surface-elevated text-echo-muted">
+                      {currentTrack.type === 'youtube' ? '▶ YT' : '🎵 Echo'}
+                    </span>
+                  </div>
                   <p className="truncate text-xs text-echo-muted">
                     {currentTrack.artist || 'Unknown Artist'}
                   </p>
@@ -55,7 +60,9 @@ export function MiniPlayer() {
 
               <div className="flex shrink-0 items-center gap-1">
                 <FavoriteButton track={currentTrack} size="md" />
-                <LibraryButton track={currentTrack} size="md" />
+                {currentTrack.type !== 'youtube' && (
+                  <LibraryButton track={currentTrack} size="md" />
+                )}
 
                 <button
                   type="button"

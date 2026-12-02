@@ -348,7 +348,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(result.skippedCount, 0)
   })
 
-  it('includes imported playlist tracks alongside local audio songs in GET /api/library', async () => {
+  it('keeps imported YouTube playlist tracks separate from Echo uploaded songs in GET /api/library', async () => {
     const audioBuffer = await fs.readFile(FIXTURE_WAV_PATH)
     const form = new FormData()
     form.append('title', 'Local Ambient Track')
@@ -367,20 +367,41 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     })
     const libBody = await libRes.json()
     assert.equal(libRes.status, 200)
-    assert.equal(libBody.data.tracks.length, 5)
+    assert.equal(libBody.data.tracks.length, 1)
+    assert.equal(libBody.data.tracks[0].type, 'audio')
+    assert.equal(libBody.data.tracks[0].sourceType, 'uploaded')
 
-    const types = new Set(libBody.data.tracks.map((t) => t.type))
-    assert.equal(types.has('audio'), true)
-    assert.equal(types.has('youtube'), true)
-    const sources = new Set(libBody.data.tracks.map((t) => t.sourceType))
-    assert.equal(sources.has('upload'), true)
-    assert.equal(sources.has('youtube'), true)
+    const ytRes = await fetch(`${baseUrl}/youtube`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const ytBody = await ytRes.json()
+    assert.equal(ytRes.status, 200)
+    assert.equal(ytBody.data.tracks.length, 4)
 
-    const playlistTrack = libBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
+    const playlistTrack = ytBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
     assert.ok(playlistTrack)
+    assert.equal(playlistTrack.type, 'youtube')
     assert.equal(playlistTrack.sourceType, 'youtube')
     assert.equal(playlistTrack.importKind, 'playlist')
     assert.equal(playlistTrack.sourcePlaylistName, 'Late Night Coding Mix')
+    assert.ok(playlistTrack.sharedBy?.name)
+    assert.equal(playlistTrack.uploadedBy, null)
+
+    const browseRes = await fetch(`${baseUrl}/youtube/browse`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const browseBody = await browseRes.json()
+    assert.equal(browseRes.status, 200)
+    assert.ok(browseBody.data.tracks.length >= 4)
+
+    const addLibRes = await fetch(`${baseUrl}/library/${playlistTrack.id}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const addLibBody = await addLibRes.json()
+    assert.equal(addLibRes.status, 400)
+    assert.equal(addLibBody.success, false)
+    assert.match(addLibBody.message, /YouTube/i)
   })
 
   it('migrates legacy YoutubeTrack documents into unified Song metadata records', async () => {

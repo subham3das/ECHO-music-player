@@ -1,4 +1,5 @@
 import {
+  browseYoutubePicks,
   deleteYoutubeTrackForUser,
   listYoutubeTracksForUser,
   saveYoutubeTrackForUser,
@@ -33,6 +34,19 @@ export const getTracks = asyncHandler(async (req, res) => {
   return sendResponse(res, {
     statusCode: 200,
     message: 'YouTube tracks fetched successfully',
+    data: { tracks },
+  })
+})
+
+export const browseTracks = asyncHandler(async (req, res) => {
+  const tracks = await browseYoutubePicks({
+    search: req.query.search || '',
+    limit: req.query.limit,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'YouTube Picks fetched successfully',
     data: { tracks },
   })
 })
