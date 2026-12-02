@@ -1,17 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { API_URL } from '../services/api.js'
 import { usePlayerStore } from '../store/playerStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
-
-const ORIGIN_ROOT = API_URL.replace(/\/api\/?$/, '')
-
-function resolveArtworkUrl(track) {
-  const raw = track?.coverImage || track?.thumbnail || ''
-  if (!raw) return ''
-  if (/^(https?:|data:|blob:)/i.test(raw)) return raw
-  if (raw.startsWith('/')) return `${ORIGIN_ROOT}${raw}`
-  return raw
-}
 
 export function useMediaSession() {
   const currentTrack = usePlayerStore((state) => state.currentTrack)

@@ -8,7 +8,9 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import { createApp } from '../src/app.js'
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js'
 import { validateEnv } from '../src/config/env.js'
+import { Song } from '../src/models/Song.js'
 import { getFilePath } from '../src/services/storageService.js'
+import { generateStreamToken } from '../src/utils/generateToken.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
@@ -204,6 +206,56 @@ describe('Echo Song & Audio Management System', () => {
     const partialBytes = Buffer.from(await rangeRes.arrayBuffer())
     assert.equal(partialBytes.length, 16)
     assert.equal(partialBytes.subarray(0, 4).toString('ascii'), 'RIFF')
+
+    // Stream token endpoint enforces auth + ownership and issues short-lived stream URL
+    const unauthTokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`)
+    assert.equal(unauthTokenRes.status, 401)
+
+    const forbiddenTokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    })
+    assert.equal(forbiddenTokenRes.status, 403)
+
+    const tokenRes = await fetch(`${baseUrl}/songs/${uploadedSongId}/stream-token`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    assert.equal(tokenRes.status, 200)
+    const tokenBody = await tokenRes.json()
+    const signedStreamUrl = tokenBody.data.streamUrl
+    assert.ok(signedStreamUrl.includes(`/api/songs/${uploadedSongId}/stream?token=`))
+
+    // Valid temporary stream token streams full and 206 Partial Content without Authorization header
+    const signedFullRes = await fetch(signedStreamUrl)
+    assert.equal(signedFullRes.status, 200)
+    assert.equal((await signedFullRes.arrayBuffer()).byteLength, wavBuffer.length)
+
+    const signedRangeRes = await fetch(signedStreamUrl, {
+      headers: { Range: 'bytes=0-15' },
+    })
+    assert.equal(signedRangeRes.status, 206)
+    assert.equal(signedRangeRes.headers.get('content-range'), `bytes 0-15/${wavBuffer.length}`)
+    assert.equal(Buffer.from(await signedRangeRes.arrayBuffer()).subarray(0, 4).toString('ascii'), 'RIFF')
+
+    // Expired temporary stream token returns 401
+    const ownerSong = await Song.findById(uploadedSongId)
+    const expiredToken = generateStreamToken(
+      { userId: ownerSong.uploadedBy.toString(), songId: uploadedSongId },
+      { expiresIn: '-1s' },
+    )
+    const expiredRes = await fetch(
+      `${baseUrl}/songs/${uploadedSongId}/stream?token=${encodeURIComponent(expiredToken)}`,
+    )
+    assert.equal(expiredRes.status, 401)
+
+    // Stream token scoped to another song returns 401
+    const mismatchedToken = generateStreamToken({
+      userId: ownerSong.uploadedBy.toString(),
+      songId: '000000000000000000000000',
+    })
+    const mismatchRes = await fetch(
+      `${baseUrl}/songs/${uploadedSongId}/stream?token=${encodeURIComponent(mismatchedToken)}`,
+    )
+    assert.equal(mismatchRes.status, 401)
   })
 
   it('deletes DB record and audio file only for owner', async () => {

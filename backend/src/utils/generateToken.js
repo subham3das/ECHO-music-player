@@ -18,6 +18,20 @@ export function generateToken(payload, options = {}) {
   })
 }
 
+export function generateStreamToken({ userId, songId }, options = {}) {
+  return generateToken(
+    {
+      userId: String(userId),
+      songId: String(songId),
+      purpose: 'stream',
+    },
+    {
+      expiresIn: '5m',
+      ...options,
+    },
+  )
+}
+
 export function verifyToken(token) {
   try {
     return jwt.verify(token, requireJwtSecret())

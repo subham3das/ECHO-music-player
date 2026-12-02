@@ -1,25 +1,26 @@
 import { useEffect, useRef } from 'react'
-import { API_URL, getStoredToken } from '../services/api.js'
-import { getStreamUrl } from '../services/songService.js'
+import { getStoredToken } from '../services/api.js'
+import { getAuthenticatedStreamUrl, getStreamUrl } from '../services/songService.js'
+import { useAuthStore } from '../store/authStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
-
-const ORIGIN_ROOT = API_URL.replace(/\/api\/?$/, '')
-
-function resolveArtworkUrl(track) {
-  const raw = track?.coverImage || track?.thumbnail || ''
-  if (!raw) return ''
-  if (/^(https?:|data:|blob:)/i.test(raw)) return raw
-  if (raw.startsWith('/')) return `${ORIGIN_ROOT}${raw}`
-  return raw
-}
 
 export function useAudioPlayer() {
   const audioRef = useRef(null)
   const loadedTrackIdRef = useRef(null)
+  const objectUrlRef = useRef(null)
+  const fetchAbortRef = useRef(null)
   const nativeReportedPlayingRef = useRef(null)
   const nativeTrackIdRef = useRef(null)
+
+  const revokeObjectUrl = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current)
+      objectUrlRef.current = null
+    }
+  }
 
   const currentTrack = usePlayerStore((state) => state.currentTrack)
   const queue = usePlayerStore((state) => state.queue)
@@ -37,7 +38,6 @@ export function useAudioPlayer() {
 
     const audio = new Audio()
     audio.preload = 'metadata'
-    audio.crossOrigin = 'use-credentials'
     audioRef.current = audio
 
     const handleLoadedMetadata = () => {
@@ -95,9 +95,12 @@ export function useAudioPlayer() {
     audio.addEventListener('error', handleError)
 
     return () => {
+      fetchAbortRef.current?.abort()
+      fetchAbortRef.current = null
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
+      revokeObjectUrl()
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata)
       audio.removeEventListener('timeupdate', handleTimeUpdate)
       audio.removeEventListener('waiting', handleWaiting)
@@ -202,7 +205,7 @@ export function useAudioPlayer() {
     }
   }, [])
 
-  // Web audio source & playback sync
+  // Web authenticated audio fetch -> Blob object URL & playback sync
   useEffect(() => {
     if (isNativeAndroid()) return
 
@@ -210,9 +213,12 @@ export function useAudioPlayer() {
     if (!audio) return
 
     if (!currentTrack || currentTrack.type !== 'audio') {
+      fetchAbortRef.current?.abort()
+      fetchAbortRef.current = null
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
+      revokeObjectUrl()
       loadedTrackIdRef.current = null
       return
     }
@@ -220,9 +226,65 @@ export function useAudioPlayer() {
     const trackId = currentTrack.id || currentTrack._id
     if (loadedTrackIdRef.current !== trackId) {
       loadedTrackIdRef.current = trackId
-      audio.src = getStreamUrl(trackId)
+      fetchAbortRef.current?.abort()
+      const controller = new AbortController()
+      fetchAbortRef.current = controller
+
+      audio.pause()
+      audio.removeAttribute('src')
       audio.load()
+      revokeObjectUrl()
+      usePlayerStore.getState().setPlaybackStatus({ isBuffering: true, error: null })
+
+      const token = getStoredToken() || useAuthStore.getState().token || ''
+      ;(async () => {
+        try {
+          const response = await fetch(getStreamUrl(trackId), {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            signal: controller.signal,
+          })
+          if (!response.ok) {
+            throw new Error(
+              response.status === 401
+                ? 'Session expired. Please sign in again.'
+                : 'Unable to stream this track. Check your connection or audio format.',
+            )
+          }
+
+          const blob = await response.blob()
+          if (controller.signal.aborted || loadedTrackIdRef.current !== trackId) return
+
+          const objectUrl = URL.createObjectURL(blob)
+          revokeObjectUrl()
+          objectUrlRef.current = objectUrl
+          audio.src = objectUrl
+          audio.load()
+
+          if (usePlayerStore.getState().isPlaying) {
+            audio.play().catch(() => {
+              usePlayerStore.getState().setPlaybackStatus({
+                isPlaying: false,
+                isBuffering: false,
+              })
+            })
+          } else {
+            usePlayerStore.getState().setPlaybackStatus({ isBuffering: false })
+          }
+        } catch (err) {
+          if (controller.signal.aborted || err?.name === 'AbortError') return
+          loadedTrackIdRef.current = null
+          usePlayerStore.getState().setPlaybackStatus({
+            isBuffering: false,
+            isPlaying: false,
+            error:
+              err?.message || 'Unable to stream this track. Check your connection or audio format.',
+          })
+        }
+      })()
+      return
     }
+
+    if (!audio.src) return
 
     if (isPlaying) {
       audio.play().catch(() => {
@@ -236,7 +298,7 @@ export function useAudioPlayer() {
     }
   }, [currentTrack, isPlaying])
 
-  // Native Android audio playback sync
+  // Native Android audio playback sync (requests short-lived signed stream URL for MediaPlayer)
   useEffect(() => {
     const plugin = getEchoMediaPlugin()
     if (!plugin) return
@@ -252,26 +314,41 @@ export function useAudioPlayer() {
 
     const trackId = currentTrack.id || currentTrack._id
     const effectiveVol = isMuted ? 0 : volume
+    const authToken = getStoredToken() || useAuthStore.getState().token || ''
     if (nativeTrackIdRef.current !== trackId) {
       nativeTrackIdRef.current = trackId
       nativeReportedPlayingRef.current = Boolean(isPlaying)
-      plugin
-        .playAudioTrack({
-          trackId,
-          streamUrl: getStreamUrl(trackId),
-          authToken: getStoredToken() || '',
-          title: currentTrack.title || 'Echo',
-          artist: currentTrack.artist || 'Unknown Artist',
-          album: currentTrack.album || '',
-          artworkUrl: resolveArtworkUrl(currentTrack),
-          durationMs: Math.round((currentTrack.duration || 0) * 1000),
-          positionMs: Math.round((usePlayerStore.getState().currentTime || 0) * 1000),
-          volume: effectiveVol,
-          repeatMode,
-          autoplay,
-          isPlaying: Boolean(isPlaying),
-        })
-        .catch(() => {})
+      usePlayerStore.getState().setPlaybackStatus({ isBuffering: true, error: null })
+
+      ;(async () => {
+        try {
+          const signedStreamUrl = await getAuthenticatedStreamUrl(trackId)
+          if (nativeTrackIdRef.current !== trackId) return
+          await plugin.playAudioTrack({
+            trackId,
+            streamUrl: signedStreamUrl,
+            authToken,
+            title: currentTrack.title || 'Echo',
+            artist: currentTrack.artist || 'Unknown Artist',
+            album: currentTrack.album || '',
+            artworkUrl: resolveArtworkUrl(currentTrack),
+            durationMs: Math.round((currentTrack.duration || 0) * 1000),
+            positionMs: Math.round((usePlayerStore.getState().currentTime || 0) * 1000),
+            volume: effectiveVol,
+            repeatMode,
+            autoplay,
+            isPlaying: Boolean(usePlayerStore.getState().isPlaying),
+          })
+        } catch (err) {
+          if (nativeTrackIdRef.current !== trackId) return
+          nativeTrackIdRef.current = null
+          usePlayerStore.getState().setPlaybackStatus({
+            isBuffering: false,
+            isPlaying: false,
+            error: err?.message || 'Unable to stream this track.',
+          })
+        }
+      })()
       return
     }
 
@@ -333,7 +410,7 @@ export function useAudioPlayer() {
     plugin
       .syncQueue({
         queueJson: JSON.stringify(serialized),
-        authToken: getStoredToken() || '',
+        authToken: getStoredToken() || useAuthStore.getState().token || '',
         repeatMode,
         autoplay,
       })

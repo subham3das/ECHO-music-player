@@ -6,6 +6,10 @@ dist
 build
 backend/src/uploads/*
 !backend/src/uploads/.gitkeep
+backend/uploads/audio/*
+!backend/uploads/audio/.gitkeep
+backend/uploads/covers/*
+!backend/uploads/covers/.gitkeep
 logs
 *.log
 .DS_Store

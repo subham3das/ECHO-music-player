@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { parseBuffer } from 'music-metadata'
+import { parseBuffer, parseFile } from 'music-metadata'
 
 const NOISE_BRACKET_RE =
   /[\(\[]\s*(official\s*(music\s*)?(video|audio|lyric\s*video|lyrics|visualizer)|lyric\s*video|lyrics|visualizer|full\s*(video|audio|song)|music\s*video|video\s*song|audio|hd|4k|uhd|hq|1080p|remastered|explicit)\s*[\)\]]/gi
@@ -246,11 +246,14 @@ export function normalizeMetadata(raw = {}) {
   }
 }
 
-export async function extractAudioMetadata(buffer, { originalname, mimetype } = {}) {
+export async function extractAudioMetadata(source, { originalname, mimetype } = {}) {
   const fileMeta = parseFilenameMetadata(originalname)
 
   try {
-    const parsed = await parseBuffer(buffer, { mimeType: mimetype })
+    const parsed =
+      typeof source === 'string'
+        ? await parseFile(source)
+        : await parseBuffer(source, { mimeType: mimetype })
     const { common, format } = parsed
 
     const embeddedArtist = common.artist?.trim() || common.albumartist?.trim() || ''

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
+import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { cn } from '../../utils/cn'
 import { formatDuration } from '../../utils/format'
 import { Button } from '../ui'
@@ -83,7 +84,7 @@ export function TrackCard({
   const trackId = track.id || track._id
   const isYoutube =
     track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
-  const artwork = track.thumbnail || track.coverImage || ''
+  const artwork = resolveArtworkUrl(track.thumbnail || track.coverImage || '')
 
   const isLikedInStore = useFavoriteStore((state) =>
     state.favorites.some((item) => (item.id || item._id) === trackId),

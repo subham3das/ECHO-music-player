@@ -12,6 +12,7 @@ import { createFileStream } from '../services/storageService.js'
 import { proxyYoutubeAudioRangeStream } from '../services/youtubeStreamService.js'
 import { sendResponse } from '../utils/apiResponse.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
+import { generateStreamToken } from '../utils/generateToken.js'
 
 const COVER_MIME_BY_EXT = {
   '.jpg': 'image/jpeg',
@@ -41,11 +42,6 @@ function parseByteRange(rangeHeader, fileSize) {
   return { start, end }
 }
 
-function getBaseUrl(req) {
-  const host = req.get('host')
-  return host ? `${req.protocol}://${host}` : ''
-}
-
 export const uploadSong = asyncHandler(async (req, res) => {
   const audioFile = req.files?.audio?.[0] || req.file
   const coverFile = req.files?.coverImage?.[0]
@@ -55,7 +51,6 @@ export const uploadSong = asyncHandler(async (req, res) => {
     coverFile,
     userId: req.user._id,
     metadataOverrides: req.body,
-    publicBaseUrl: getBaseUrl(req),
   })
 
   return sendResponse(res, {
@@ -72,7 +67,6 @@ export const updateSong = asyncHandler(async (req, res) => {
     updates: req.body || {},
     coverFile: req.file,
     removeCover: req.body?.removeCover,
-    publicBaseUrl: getBaseUrl(req),
   })
 
   return sendResponse(res, {
@@ -119,6 +113,23 @@ export const getSongById = asyncHandler(async (req, res) => {
     statusCode: 200,
     message: 'Song fetched successfully',
     data: { song },
+  })
+})
+
+export const getStreamToken = asyncHandler(async (req, res) => {
+  const song = await getSongForUser(req.params.id, req.user._id)
+  const token = generateStreamToken({
+    userId: req.user._id,
+    songId: song._id,
+  })
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()
+  const host = req.get('x-forwarded-host') || req.get('host')
+  const streamUrl = `${proto}://${host}/api/songs/${song._id.toString()}/stream?token=${encodeURIComponent(token)}`
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Stream token generated successfully',
+    data: { streamUrl },
   })
 })
 

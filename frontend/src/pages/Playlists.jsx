@@ -14,6 +14,7 @@ import {
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
 import { usePlaylistStore } from '../store/playlistStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 
 export function Playlists() {
   const playlists = usePlaylistStore((state) => state.playlists)
@@ -106,7 +107,7 @@ export function Playlists() {
                   <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-echo-border bg-gradient-to-br from-echo-primary/30 via-echo-surface to-echo-secondary/25">
                     {playlist.coverImage ? (
                       <img
-                        src={playlist.coverImage}
+                        src={resolveArtworkUrl(playlist.coverImage)}
                         alt={playlist.name}
                         loading="lazy"
                         decoding="async"

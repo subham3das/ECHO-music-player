@@ -123,7 +123,8 @@ describe('Frontend Song Service & Store Integration', () => {
     const uploaded = await useSongStore.getState().uploadSong(formData)
     assert.equal(uploaded.title, 'Neon Pulse')
     assert.equal(uploaded.artist, 'Echo Synth')
-    assert.ok(uploaded.coverImage.includes('/api/songs/covers/cover-'))
+    assert.match(uploaded.audioFile, /^uploads\/audio\/.+\.wav$/)
+    assert.match(uploaded.coverImage, /^uploads\/covers\/.+\.png$/)
     assert.equal(useSongStore.getState().songs.length, 1)
 
     // Populate Library, Player, Queue, Favorites, and Playlist with the uploaded song

@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Loader2, Music2 } from 'lucide-react'
+import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { cn } from '../../utils/cn'
 
 export function PlayerArtwork({ track, isBuffering = false, size = 'md', className }) {
-  const artworkUrl = track?.coverImage || track?.thumbnail || ''
+  const artworkUrl = resolveArtworkUrl(track)
   const sizeClasses = {
     sm: 'h-11 w-11 rounded-xl',
     md: 'h-12 w-12 rounded-xl',

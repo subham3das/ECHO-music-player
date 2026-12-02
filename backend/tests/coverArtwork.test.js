@@ -8,10 +8,6 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import { createApp } from '../src/app.js'
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js'
 import { validateEnv } from '../src/config/env.js'
-import {
-  createUploadedSong,
-  updateSongForUser,
-} from '../src/services/songService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
@@ -39,12 +35,12 @@ async function registerUser(baseUrl, { name, email, password }) {
   return body.data
 }
 
-describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
+describe('Echo Cover Artwork Upload, Edit & Local Disk Storage', () => {
   let mongoServer
   let httpServer
   let baseUrl
+  let serverOrigin
   let tempUploadsDir
-  let ownerId
   let ownerToken
   let otherToken
   let wavBuffer
@@ -67,7 +63,8 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     await new Promise((resolve) => {
       httpServer = app.listen(0, () => {
         const { port } = httpServer.address()
-        baseUrl = `http://127.0.0.1:${port}/api`
+        serverOrigin = `http://127.0.0.1:${port}`
+        baseUrl = `${serverOrigin}/api`
         resolve()
       })
     })
@@ -77,7 +74,6 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
       email: 'cover-owner@echo.app',
       password: 'password123',
     })
-    ownerId = owner.user.id
     ownerToken = owner.token
 
     const other = await registerUser(baseUrl, {
@@ -105,6 +101,7 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     })
     const defaultBody = await defaultRes.json()
     assert.equal(defaultRes.status, 201)
+    assert.ok(defaultBody.data.song.audioFile.startsWith('uploads/audio/'))
     assert.ok(defaultBody.data.song.coverImage.startsWith('data:image/svg+xml;base64,'))
 
     // Reject invalid cover format
@@ -132,11 +129,11 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     })
     const customBody = await customRes.json()
     assert.equal(customRes.status, 201)
-    const coverUrl = customBody.data.song.coverImage
-    assert.ok(coverUrl.includes('/api/songs/covers/cover-'))
+    const coverPath = customBody.data.song.coverImage
+    assert.match(coverPath, /^uploads\/covers\/.+\.png$/)
 
-    // Verify cover file is served over HTTP with proper image Content-Type
-    const imgRes = await fetch(coverUrl)
+    // Verify cover file is served over Express static middleware with proper image Content-Type
+    const imgRes = await fetch(`${serverOrigin}/${coverPath}`)
     assert.equal(imgRes.status, 200)
     assert.equal(imgRes.headers.get('content-type'), 'image/png')
     const servedBytes = Buffer.from(await imgRes.arrayBuffer())
@@ -185,8 +182,8 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     assert.equal(editBody.data.song.album, 'Acoustic Nights')
     assert.equal(editBody.data.song.genre, 'Indie')
     assert.equal(editBody.data.song.year, 2025)
-    const firstCoverUrl = editBody.data.song.coverImage
-    assert.ok(firstCoverUrl.includes('/api/songs/covers/cover-'))
+    const firstCoverPath = editBody.data.song.coverImage
+    assert.match(firstCoverPath, /^uploads\/covers\/.+\.webp$/)
 
     // Replace cover cleanly -> old file deleted from disk
     const replaceForm = new FormData()
@@ -198,9 +195,10 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     })
     const replaceBody = await replaceRes.json()
     assert.equal(replaceRes.status, 200)
-    const secondCoverUrl = replaceBody.data.song.coverImage
-    assert.notEqual(secondCoverUrl, firstCoverUrl)
-    const oldCoverRes = await fetch(firstCoverUrl)
+    const secondCoverPath = replaceBody.data.song.coverImage
+    assert.match(secondCoverPath, /^uploads\/covers\/.+\.jpg$/)
+    assert.notEqual(secondCoverPath, firstCoverPath)
+    const oldCoverRes = await fetch(`${serverOrigin}/${firstCoverPath}`)
     assert.equal(oldCoverRes.status, 404)
 
     // Remove cover -> deletes custom cover file and restores fallback Echo artwork
@@ -214,58 +212,7 @@ describe('Echo Cover Artwork Upload, Edit & Local/Cloudinary Storage', () => {
     const removeBody = await removeRes.json()
     assert.equal(removeRes.status, 200)
     assert.ok(removeBody.data.song.coverImage.startsWith('data:image/svg+xml;base64,'))
-    const deletedSecondRes = await fetch(secondCoverUrl)
+    const deletedSecondRes = await fetch(`${serverOrigin}/${secondCoverPath}`)
     assert.equal(deletedSecondRes.status, 404)
-  })
-
-  it('supports Cloudinary cover upload and cleanup when Cloudinary client is configured', async () => {
-    const destroyedIds = []
-    const mockCloudinary = {
-      uploader: {
-        upload: async (_dataUri, options) => {
-          assert.equal(options.folder, 'echo/covers')
-          return {
-            secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/echo/covers/test_cover.png',
-          }
-        },
-        destroy: async (publicId) => {
-          destroyedIds.push(publicId)
-          return { result: 'ok' }
-        },
-      },
-    }
-
-    const song = await createUploadedSong({
-      file: {
-        buffer: wavBuffer,
-        originalname: 'cloud_cover_song.wav',
-        mimetype: 'audio/wav',
-        size: wavBuffer.length,
-      },
-      coverFile: {
-        buffer: TINY_PNG,
-        originalname: 'cloud.png',
-        mimetype: 'image/png',
-        size: TINY_PNG.length,
-      },
-      userId: ownerId,
-      metadataOverrides: { title: 'Cloud Track', artist: 'Cloud Artist' },
-      cloudinaryClient: mockCloudinary,
-    })
-
-    assert.equal(
-      song.coverImage,
-      'https://res.cloudinary.com/demo/image/upload/v1/echo/covers/test_cover.png',
-    )
-
-    const updated = await updateSongForUser({
-      songId: song._id.toString(),
-      userId: ownerId,
-      removeCover: true,
-      cloudinaryClient: mockCloudinary,
-    })
-
-    assert.ok(updated.coverImage.startsWith('data:image/svg+xml;base64,'))
-    assert.equal(destroyedIds[0], 'echo/covers/test_cover')
   })
 })

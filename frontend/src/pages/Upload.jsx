@@ -12,6 +12,7 @@ import {
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
 import { useSongStore } from '../store/songStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 import { cn } from '../utils/cn'
 import {
   formatDuration,
@@ -503,7 +504,7 @@ export function Upload() {
           <div className="flex items-center gap-3">
             {uploadedSong.coverImage ? (
               <img
-                src={uploadedSong.coverImage}
+                src={resolveArtworkUrl(uploadedSong.coverImage)}
                 alt={uploadedSong.title}
                 className="h-11 w-11 rounded-xl border border-echo-border object-cover"
               />

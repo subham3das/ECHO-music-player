@@ -19,6 +19,7 @@ import { normalizePlayerTrack, usePlayerStore } from '../store/playerStore.js'
 import { usePlaylistStore } from '../store/playlistStore.js'
 import { useSongStore } from '../store/songStore.js'
 import { useYoutubeStore } from '../store/youtubeStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 import { formatDuration } from '../utils/format'
 
 const ADD_TABS = [
@@ -176,7 +177,7 @@ export function PlaylistDetail() {
             <div className="h-36 w-36 shrink-0 overflow-hidden rounded-2xl border border-echo-border bg-gradient-to-br from-echo-primary/35 via-echo-surface to-echo-secondary/25 sm:h-44 sm:w-44">
               {currentPlaylist.coverImage ? (
                 <img
-                  src={currentPlaylist.coverImage}
+                  src={resolveArtworkUrl(currentPlaylist.coverImage)}
                   alt={currentPlaylist.name}
                   className="h-full w-full object-cover"
                 />

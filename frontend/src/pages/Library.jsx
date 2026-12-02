@@ -38,6 +38,7 @@ import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
+import { resolveArtworkUrl } from '../utils/artwork.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
@@ -338,12 +339,13 @@ export function Library() {
     [favorites],
   )
 
-  const featuredArtwork =
+  const featuredArtwork = resolveArtworkUrl(
     currentTrack?.coverImage ||
-    currentTrack?.thumbnail ||
-    displayedTracks[0]?.thumbnail ||
-    displayedTracks[0]?.coverImage ||
-    ''
+      currentTrack?.thumbnail ||
+      displayedTracks[0]?.thumbnail ||
+      displayedTracks[0]?.coverImage ||
+      '',
+  )
 
   const handlePlay = (track) => {
     const id = track.id || track._id

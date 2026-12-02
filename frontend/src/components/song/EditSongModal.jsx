@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Music2, Trash2, UploadCloud } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useSongStore } from '../../store/songStore.js'
+import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { cn } from '../../utils/cn'
 import { validateCoverImageFile } from '../../utils/format'
 import { Button, ErrorMessage, Input, Modal } from '../ui'
@@ -64,7 +65,7 @@ function EditSongForm({ song, isSaving, setIsSaving, onClose, onSuccess }) {
 
   const currentCoverUrl = removeCover
     ? ''
-    : coverPreviewUrl || song.coverImage || song.thumbnail || ''
+    : coverPreviewUrl || resolveArtworkUrl(song)
 
   const handleSubmit = async (event) => {
     event.preventDefault()

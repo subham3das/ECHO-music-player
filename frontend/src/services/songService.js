@@ -5,6 +5,11 @@ export function getStreamUrl(songId) {
   return `${API_URL}/songs/${songId}/stream`
 }
 
+export async function getAuthenticatedStreamUrl(songId) {
+  const response = await api.get(`/songs/${songId}/stream-token`)
+  return response.data?.data?.streamUrl || response.data?.streamUrl
+}
+
 export async function getSongs(params = {}) {
   const response = await api.get('/songs', { params })
   return response.data.data

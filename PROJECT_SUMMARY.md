@@ -75,18 +75,18 @@ Express API (`backend/`, Node.js + Express + MongoDB + Mongoose)
 - ✅ Custom song cover upload
 - ✅ Edit song metadata
 - ✅ Editable artwork
-- ✅ Automatic local/Cloudinary artwork storage
+- ✅ Local disk audio & cover artwork storage (`backend/uploads/`)
 
 ## Tech Stack
 
 - **Frontend (`frontend/`):** React 19, Vite 8, Tailwind CSS v4, Framer Motion, React Router, Zustand, TanStack Query, Axios, React Hook Form, Lucide React
-- **Backend (`backend/`):** Node.js, Express, MongoDB, Mongoose, JWT (`jsonwebtoken`), bcrypt (`bcryptjs`), Joi validation, Multer, `music-metadata`, Cloudinary preparation, Helmet, CORS, rate limiting (`express-rate-limit`), `cookie-parser`, dotenv, structured JSON logger
+- **Backend (`backend/`):** Node.js, Express, MongoDB, Mongoose, JWT (`jsonwebtoken`), bcrypt (`bcryptjs`), Joi validation, Multer (`diskStorage`), `music-metadata`, Helmet, CORS, rate limiting (`express-rate-limit`), `cookie-parser`, dotenv, structured JSON logger
 - **Future Mobile:** PWA (`manifest.webmanifest`) and Capacitor
 
 ## Completed Features
 
-- **Cover Artwork Management (`backend/src/` + `frontend/src/`):**
-  - `backend/src/services/storageService.js` + `middleware/uploadMiddleware.js` + `controllers/songController.js` + `routes/songRoutes.js` — Added custom cover image uploads (`jpg`/`jpeg`/`png`/`webp`, max `5MB`) on `POST /api/songs/upload` and `PATCH /api/songs/:id`, public immutable local artwork serving at `GET /api/songs/covers/:file`, and automatic Cloudinary upload/cleanup when credentials are set (local fallback when absent)
+- **Cover Artwork & Local Disk Storage (`backend/src/` + `frontend/src/`):**
+  - `backend/src/services/storageService.js` + `middleware/uploadMiddleware.js` + `controllers/songController.js` + `app.js` — Added custom cover image uploads (`jpg`/`jpeg`/`png`/`webp`, max `5MB`) on `POST /api/songs/upload` and `PATCH /api/songs/:id` using Multer `diskStorage` under `backend/uploads/audio` and `backend/uploads/covers`, storing relative paths in MongoDB and serving covers via Express static middleware (`/uploads/covers`)
   - `frontend/src/pages/Upload.jsx` — Added Song Preview card (cover preview, title, artist, album, duration) and custom `[ Upload Cover Image ]` selector + drag-and-drop
   - `frontend/src/components/song/EditSongModal.jsx` + `AddToPlaylistModal.jsx` — Edit `Cover Image` (Replace/Remove/Drag-and-Drop), `Title`, `Artist`, `Album`, `Genre`, and `Year` cleanly from 3-dot menus across Library, Home, Favorites, and PlaylistDetail
   - Real-time artwork/metadata synchronization across `songStore.js`, `libraryStore.js`, `playerStore.js`, `favoriteStore.js`, and `playlistStore.js` (zero page reload)

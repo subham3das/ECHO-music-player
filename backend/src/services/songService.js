@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
-import { Song } from '../models/Song.js'
 import { validateCoverSize } from '../middleware/uploadMiddleware.js'
+import { Song } from '../models/Song.js'
 import { ApiError } from '../utils/ApiError.js'
 import {
   extractAudioMetadata,
@@ -30,93 +30,107 @@ function parseOptionalYear(rawYear) {
   return num
 }
 
+async function cleanupUploadedFiles(audioFile, coverFile) {
+  if (audioFile?.filename) {
+    await deleteFile(`uploads/audio/${audioFile.filename}`).catch(() => {})
+  }
+  if (coverFile?.filename) {
+    await deleteCoverArtwork(`uploads/covers/${coverFile.filename}`).catch(() => {})
+  }
+}
+
 export async function createUploadedSong({
   file,
   coverFile,
   userId,
   metadataOverrides = {},
-  publicBaseUrl = '',
-  cloudinaryClient,
 }) {
   if (!file) {
     throw new ApiError(400, 'Audio file is required (field name: audio)', 'MISSING_FILE')
   }
 
-  validateCoverSize(coverFile)
-
-  const extracted = await extractAudioMetadata(file.buffer, {
-    originalname: file.originalname,
-    mimetype: file.mimetype,
-  })
-
-  const hasNameOverride = Boolean(metadataOverrides.title?.trim() || metadataOverrides.artist?.trim())
-  const baseCover =
-    hasNameOverride && extracted.coverImage?.startsWith('data:image/svg+xml')
-      ? ''
-      : extracted.coverImage
-
-  const finalMeta = normalizeMetadata({
-    title: metadataOverrides.title?.trim() || extracted.title,
-    artist: metadataOverrides.artist?.trim() || extracted.artist,
-    album: metadataOverrides.album?.trim() || extracted.album,
-    genre: metadataOverrides.genre?.trim() || extracted.genre,
-    year: metadataOverrides.year !== undefined ? parseOptionalYear(metadataOverrides.year) : extracted.year,
-    coverImage: baseCover,
-    duration: extracted.duration,
-  })
-
-  const existing = await Song.findOne({
-    uploadedBy: userId,
-    title: new RegExp(`^${escapeRegex(finalMeta.title)}$`, 'i'),
-    artist: new RegExp(`^${escapeRegex(finalMeta.artist)}$`, 'i'),
-  })
-  if (existing) {
-    throw new ApiError(409, 'This song already exists in your library', 'DUPLICATE_SONG')
-  }
-
-  const stored = await uploadFile({
-    buffer: file.buffer,
-    originalname: file.originalname,
-  })
-
-  let uploadedCoverUrl = ''
-  if (coverFile) {
-    try {
-      const storedCover = await uploadCoverArtwork({
-        buffer: coverFile.buffer,
-        originalname: coverFile.originalname,
-        mimetype: coverFile.mimetype,
-        publicBaseUrl,
-        cloudinaryClient,
-      })
-      uploadedCoverUrl = storedCover.url
-    } catch (error) {
-      await deleteFile(stored.key)
-      throw error
-    }
-  }
-
   try {
-    const song = await Song.create({
-      title: finalMeta.title,
-      artist: finalMeta.artist,
-      album: finalMeta.album,
-      genre: finalMeta.genre || '',
-      year: finalMeta.year ?? null,
-      coverImage: uploadedCoverUrl || finalMeta.coverImage,
-      audioFile: stored.key,
-      duration: finalMeta.duration,
-      fileSize: stored.size,
-      mimeType: file.mimetype || 'audio/mpeg',
-      uploadedBy: userId,
+    validateCoverSize(coverFile)
+
+    const extracted = await extractAudioMetadata(file.path || file.buffer, {
+      originalname: file.originalname,
+      mimetype: file.mimetype,
     })
 
-    return song
-  } catch (error) {
-    await deleteFile(stored.key)
-    if (uploadedCoverUrl) {
-      await deleteCoverArtwork(uploadedCoverUrl, cloudinaryClient).catch(() => {})
+    const hasNameOverride = Boolean(metadataOverrides.title?.trim() || metadataOverrides.artist?.trim())
+    const baseCover =
+      hasNameOverride && extracted.coverImage?.startsWith('data:image/svg+xml')
+        ? ''
+        : extracted.coverImage
+
+    const finalMeta = normalizeMetadata({
+      title: metadataOverrides.title?.trim() || extracted.title,
+      artist: metadataOverrides.artist?.trim() || extracted.artist,
+      album: metadataOverrides.album?.trim() || extracted.album,
+      genre: metadataOverrides.genre?.trim() || extracted.genre,
+      year: metadataOverrides.year !== undefined ? parseOptionalYear(metadataOverrides.year) : extracted.year,
+      coverImage: baseCover,
+      duration: extracted.duration,
+    })
+
+    const existing = await Song.findOne({
+      uploadedBy: userId,
+      title: new RegExp(`^${escapeRegex(finalMeta.title)}$`, 'i'),
+      artist: new RegExp(`^${escapeRegex(finalMeta.artist)}$`, 'i'),
+    })
+    if (existing) {
+      throw new ApiError(409, 'This song already exists in your library', 'DUPLICATE_SONG')
     }
+
+    const stored = await uploadFile({
+      buffer: file.buffer,
+      filePath: file.path,
+      filename: file.filename,
+      originalname: file.originalname,
+    })
+
+    let uploadedCoverPath = ''
+    if (coverFile) {
+      try {
+        const storedCover = await uploadCoverArtwork({
+          buffer: coverFile.buffer,
+          filePath: coverFile.path,
+          filename: coverFile.filename,
+          originalname: coverFile.originalname,
+          mimetype: coverFile.mimetype,
+        })
+        uploadedCoverPath = storedCover.url
+      } catch (error) {
+        await deleteFile(stored.key).catch(() => {})
+        throw error
+      }
+    }
+
+    try {
+      const song = await Song.create({
+        title: finalMeta.title,
+        artist: finalMeta.artist,
+        album: finalMeta.album,
+        genre: finalMeta.genre || '',
+        year: finalMeta.year ?? null,
+        coverImage: uploadedCoverPath || finalMeta.coverImage,
+        audioFile: stored.key,
+        duration: finalMeta.duration,
+        fileSize: stored.size,
+        mimeType: file.mimetype || 'audio/mpeg',
+        uploadedBy: userId,
+      })
+
+      return song
+    } catch (error) {
+      await deleteFile(stored.key).catch(() => {})
+      if (uploadedCoverPath) {
+        await deleteCoverArtwork(uploadedCoverPath).catch(() => {})
+      }
+      throw error
+    }
+  } catch (error) {
+    await cleanupUploadedFiles(file, coverFile)
     throw error
   }
 }
@@ -127,78 +141,83 @@ export async function updateSongForUser({
   updates = {},
   coverFile,
   removeCover = false,
-  publicBaseUrl = '',
-  cloudinaryClient,
 }) {
-  validateCoverSize(coverFile)
-  const song = await getSongForUser(songId, userId)
-
-  const nextTitle =
-    updates.title !== undefined && String(updates.title).trim()
-      ? String(updates.title).trim()
-      : song.title
-  const nextArtist =
-    updates.artist !== undefined
-      ? String(updates.artist).trim() || 'Unknown Artist'
-      : song.artist
-
-  if (nextTitle !== song.title || nextArtist !== song.artist) {
-    const duplicate = await Song.findOne({
-      _id: { $ne: song._id },
-      uploadedBy: userId,
-      title: new RegExp(`^${escapeRegex(nextTitle)}$`, 'i'),
-      artist: new RegExp(`^${escapeRegex(nextArtist)}$`, 'i'),
-    })
-    if (duplicate) {
-      throw new ApiError(409, 'Another song with this title and artist already exists', 'DUPLICATE_SONG')
-    }
-  }
-
-  song.title = nextTitle
-  song.artist = nextArtist
-  if (updates.album !== undefined) {
-    song.album = String(updates.album).trim() || 'Unknown Album'
-  }
-  if (updates.genre !== undefined) {
-    song.genre = String(updates.genre).trim()
-  }
-  if (updates.year !== undefined) {
-    song.year = parseOptionalYear(updates.year)
-  }
-
-  const previousCover = song.coverImage
-  let newlyUploadedCover = ''
-
-  if (coverFile) {
-    const uploaded = await uploadCoverArtwork({
-      buffer: coverFile.buffer,
-      originalname: coverFile.originalname,
-      mimetype: coverFile.mimetype,
-      publicBaseUrl,
-      cloudinaryClient,
-    })
-    newlyUploadedCover = uploaded.url
-    song.coverImage = uploaded.url
-  } else if (removeCover === true || removeCover === 'true') {
-    song.coverImage = generateFallbackArtwork({ title: nextTitle, artist: nextArtist })
-  } else if (!song.coverImage || song.coverImage.startsWith('data:image/svg+xml')) {
-    song.coverImage = generateFallbackArtwork({ title: nextTitle, artist: nextArtist })
-  }
-
   try {
-    await song.save()
+    validateCoverSize(coverFile)
+    const song = await getSongForUser(songId, userId)
+
+    const nextTitle =
+      updates.title !== undefined && String(updates.title).trim()
+        ? String(updates.title).trim()
+        : song.title
+    const nextArtist =
+      updates.artist !== undefined
+        ? String(updates.artist).trim() || 'Unknown Artist'
+        : song.artist
+
+    if (nextTitle !== song.title || nextArtist !== song.artist) {
+      const duplicate = await Song.findOne({
+        _id: { $ne: song._id },
+        uploadedBy: userId,
+        title: new RegExp(`^${escapeRegex(nextTitle)}$`, 'i'),
+        artist: new RegExp(`^${escapeRegex(nextArtist)}$`, 'i'),
+      })
+      if (duplicate) {
+        throw new ApiError(409, 'Another song with this title and artist already exists', 'DUPLICATE_SONG')
+      }
+    }
+
+    song.title = nextTitle
+    song.artist = nextArtist
+    if (updates.album !== undefined) {
+      song.album = String(updates.album).trim() || 'Unknown Album'
+    }
+    if (updates.genre !== undefined) {
+      song.genre = String(updates.genre).trim()
+    }
+    if (updates.year !== undefined) {
+      song.year = parseOptionalYear(updates.year)
+    }
+
+    const previousCover = song.coverImage
+    let newlyUploadedCover = ''
+
+    if (coverFile) {
+      const uploaded = await uploadCoverArtwork({
+        buffer: coverFile.buffer,
+        filePath: coverFile.path,
+        filename: coverFile.filename,
+        originalname: coverFile.originalname,
+        mimetype: coverFile.mimetype,
+      })
+      newlyUploadedCover = uploaded.url
+      song.coverImage = uploaded.url
+    } else if (removeCover === true || removeCover === 'true') {
+      song.coverImage = generateFallbackArtwork({ title: nextTitle, artist: nextArtist })
+    } else if (!song.coverImage || song.coverImage.startsWith('data:image/svg+xml')) {
+      song.coverImage = generateFallbackArtwork({ title: nextTitle, artist: nextArtist })
+    }
+
+    try {
+      await song.save()
+    } catch (error) {
+      if (newlyUploadedCover) {
+        await deleteCoverArtwork(newlyUploadedCover).catch(() => {})
+      }
+      throw error
+    }
+
+    if ((newlyUploadedCover || removeCover === true || removeCover === 'true') && previousCover) {
+      await deleteCoverArtwork(previousCover).catch(() => {})
+    }
+
+    return song
   } catch (error) {
-    if (newlyUploadedCover) {
-      await deleteCoverArtwork(newlyUploadedCover, cloudinaryClient).catch(() => {})
+    if (coverFile?.filename) {
+      await deleteCoverArtwork(`uploads/covers/${coverFile.filename}`).catch(() => {})
     }
     throw error
   }
-
-  if ((newlyUploadedCover || removeCover === true || removeCover === 'true') && previousCover) {
-    await deleteCoverArtwork(previousCover, cloudinaryClient).catch(() => {})
-  }
-
-  return song
 }
 
 export async function listUserSongs({ userId, search, artist, page = 1, limit = 20 }) {

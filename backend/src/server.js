@@ -1,5 +1,4 @@
 import { createApp } from './app.js'
-import { configureCloudinary } from './config/cloudinary.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 import { validateEnv } from './config/env.js'
 import { migrateLegacyYoutubeTracksToSongs } from './services/migrationService.js'
@@ -7,10 +6,6 @@ import { logger } from './utils/logger.js'
 
 async function startServer() {
   const env = validateEnv()
-  const { isConfigured } = configureCloudinary()
-  if (!isConfigured) {
-    logger.warn('Cloudinary credentials not set; media upload storage inactive')
-  }
 
   await connectDatabase(env.mongoUri)
   await migrateLegacyYoutubeTracksToSongs()

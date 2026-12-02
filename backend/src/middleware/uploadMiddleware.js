@@ -1,5 +1,8 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import multer from 'multer'
+import { getAudioDir, getCoversDir } from '../services/storageService.js'
 import { ApiError } from '../utils/ApiError.js'
 
 const MAX_AUDIO_SIZE_BYTES = 100 * 1024 * 1024
@@ -28,6 +31,12 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
   'image/webp',
 ])
+const COVER_MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+}
 
 function mediaFileFilter(_req, file, callback) {
   const ext = path.extname(file.originalname || '').toLowerCase()
@@ -62,6 +71,26 @@ function mediaFileFilter(_req, file, callback) {
   callback(null, true)
 }
 
+const localDiskStorage = multer.diskStorage({
+  destination(_req, file, callback) {
+    const targetDir = file.fieldname === 'coverImage' ? getCoversDir() : getAudioDir()
+    fs.mkdirSync(targetDir, { recursive: true })
+    callback(null, targetDir)
+  },
+  filename(_req, file, callback) {
+    const rawExt = path.extname(file.originalname || '').toLowerCase()
+    const ext =
+      file.fieldname === 'coverImage'
+        ? ALLOWED_IMAGE_EXTENSIONS.has(rawExt)
+          ? rawExt
+          : COVER_MIME_EXT[(file.mimetype || '').toLowerCase()] || '.jpg'
+        : ALLOWED_AUDIO_EXTENSIONS.has(rawExt)
+          ? rawExt
+          : '.mp3'
+    callback(null, `${crypto.randomUUID()}${ext}`)
+  },
+})
+
 export function validateCoverSize(coverFile) {
   if (coverFile && coverFile.size > MAX_COVER_SIZE_BYTES) {
     throw new ApiError(400, 'Cover image exceeds the 5MB maximum size limit', 'COVER_TOO_LARGE')
@@ -69,7 +98,7 @@ export function validateCoverSize(coverFile) {
 }
 
 export const uploadAudio = multer({
-  storage: multer.memoryStorage(),
+  storage: localDiskStorage,
   limits: {
     fileSize: MAX_AUDIO_SIZE_BYTES,
     files: 2,
@@ -81,7 +110,7 @@ export const uploadAudio = multer({
 ])
 
 export const uploadCoverOnly = multer({
-  storage: multer.memoryStorage(),
+  storage: localDiskStorage,
   limits: {
     fileSize: MAX_COVER_SIZE_BYTES,
     files: 1,

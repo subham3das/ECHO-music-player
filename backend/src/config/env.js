@@ -30,9 +30,6 @@ export function validateEnv(source = process.env) {
     mongoUri: source.MONGODB_URI.trim(),
     jwtSecret: source.JWT_SECRET.trim(),
     jwtExpire: source.JWT_EXPIRE?.trim() || '7d',
-    cloudinaryCloudName: source.CLOUDINARY_CLOUD_NAME?.trim() || '',
-    cloudinaryApiKey: source.CLOUDINARY_API_KEY?.trim() || '',
-    cloudinaryApiSecret: source.CLOUDINARY_API_SECRET?.trim() || '',
     clientUrl: source.CLIENT_URL?.trim() || 'http://localhost:5173',
     logLevel: source.LOG_LEVEL?.trim() || 'info',
   }
@@ -45,9 +42,6 @@ export function getEnv() {
     mongoUri: process.env.MONGODB_URI?.trim() || '',
     jwtSecret: process.env.JWT_SECRET?.trim() || '',
     jwtExpire: process.env.JWT_EXPIRE?.trim() || '7d',
-    cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() || '',
-    cloudinaryApiKey: process.env.CLOUDINARY_API_KEY?.trim() || '',
-    cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET?.trim() || '',
     clientUrl: process.env.CLIENT_URL?.trim() || 'http://localhost:5173',
     logLevel: process.env.LOG_LEVEL?.trim() || 'info',
   }

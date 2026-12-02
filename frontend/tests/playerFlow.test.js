@@ -31,6 +31,7 @@ describe('Echo Audio Player Store & Stream Integration', () => {
   let useSongStore
   let usePlayerStore
   let getStreamUrl
+  let getAuthenticatedStreamUrl
 
   before(async () => {
     tempUploadsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'echo-player-test-'))
@@ -61,7 +62,7 @@ describe('Echo Audio Player Store & Stream Integration', () => {
     ;({ useAuthStore } = await import('../src/store/authStore.js'))
     ;({ useSongStore } = await import('../src/store/songStore.js'))
     ;({ usePlayerStore } = await import('../src/store/playerStore.js'))
-    ;({ getStreamUrl } = await import('../src/services/songService.js'))
+    ;({ getStreamUrl, getAuthenticatedStreamUrl } = await import('../src/services/songService.js'))
   })
 
   after(async () => {
@@ -116,6 +117,15 @@ describe('Echo Audio Player Store & Stream Integration', () => {
     })
     assert.equal(streamRes.status, 206)
     assert.equal((await streamRes.arrayBuffer()).byteLength, 32)
+
+    // Verify short-lived signed stream URL works without Authorization header (Android MediaPlayer flow)
+    const signedUrl = await getAuthenticatedStreamUrl(song1._id)
+    assert.ok(signedUrl.includes(`/api/songs/${song1._id}/stream?token=`))
+    const signedRes = await fetch(signedUrl, {
+      headers: { Range: 'bytes=0-31' },
+    })
+    assert.equal(signedRes.status, 206)
+    assert.equal((await signedRes.arrayBuffer()).byteLength, 32)
 
     // Pause / resume
     usePlayerStore.getState().togglePlay()

@@ -3,11 +3,10 @@ import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { configureCloudinary } from '../config/cloudinary.js'
 import { ApiError } from '../utils/ApiError.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DEFAULT_UPLOADS_ROOT = path.resolve(__dirname, '../uploads')
+const DEFAULT_UPLOADS_ROOT = path.resolve(__dirname, '../../uploads')
 
 const ALLOWED_EXTENSIONS = new Set(['.mp3', '.wav', '.flac', '.m4a'])
 const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
@@ -18,8 +17,16 @@ const COVER_MIME_EXT = {
   'image/webp': '.webp',
 }
 
-function getUploadsRoot() {
+export function getUploadsRoot() {
   return path.resolve(process.env.LOCAL_UPLOADS_DIR || DEFAULT_UPLOADS_ROOT)
+}
+
+export function getAudioDir() {
+  return path.join(getUploadsRoot(), 'audio')
+}
+
+export function getCoversDir() {
+  return path.join(getUploadsRoot(), 'covers')
 }
 
 function resolveSafePath(storedKey) {
@@ -27,21 +34,41 @@ function resolveSafePath(storedKey) {
     throw new ApiError(400, 'Invalid file reference', 'INVALID_FILE_KEY')
   }
 
-  const safeName = path.basename(storedKey)
-  if (safeName !== storedKey || safeName.includes('..')) {
+  const normalized = storedKey.replace(/^\/+/, '')
+  if (normalized.includes('..') || normalized.includes('\\')) {
+    throw new ApiError(400, 'Invalid file path', 'INVALID_FILE_PATH')
+  }
+
+  const match = /^uploads\/(audio|covers)\/([^/]+)$/.exec(normalized)
+  if (!match) {
+    throw new ApiError(400, 'Invalid file path', 'INVALID_FILE_PATH')
+  }
+
+  const [, subdir, filename] = match
+  if (path.basename(filename) !== filename) {
     throw new ApiError(400, 'Invalid file path', 'INVALID_FILE_PATH')
   }
 
   const root = getUploadsRoot()
-  const resolved = path.resolve(root, safeName)
+  const resolved = path.resolve(root, subdir, filename)
   if (!resolved.startsWith(`${root}${path.sep}`)) {
     throw new ApiError(400, 'Invalid file path', 'INVALID_FILE_PATH')
   }
 
-  return { root, resolved, safeName }
+  return { root, resolved, relativeKey: `uploads/${subdir}/${filename}` }
 }
 
-export async function uploadFile({ buffer, originalname }) {
+export async function uploadFile({ buffer, filePath: diskPath, filename, originalname }) {
+  if (diskPath) {
+    const stat = await fs.stat(diskPath)
+    const name = filename || path.basename(diskPath)
+    return {
+      key: `uploads/audio/${name}`,
+      filePath: diskPath,
+      size: stat.size,
+    }
+  }
+
   if (!buffer) {
     throw new ApiError(400, 'Audio file buffer is required', 'MISSING_FILE')
   }
@@ -51,10 +78,11 @@ export async function uploadFile({ buffer, originalname }) {
     throw new ApiError(400, 'Unsupported audio format. Allowed: mp3, wav, flac, m4a', 'INVALID_FILE_TYPE')
   }
 
-  const key = `${crypto.randomUUID()}${ext}`
-  const { root, resolved } = resolveSafePath(key)
+  const name = `${crypto.randomUUID()}${ext}`
+  const key = `uploads/audio/${name}`
+  const { resolved } = resolveSafePath(key)
 
-  await fs.mkdir(root, { recursive: true })
+  await fs.mkdir(path.dirname(resolved), { recursive: true })
   await fs.writeFile(resolved, buffer)
 
   return {
@@ -98,11 +126,17 @@ export function createFileStream(filePath, options) {
 
 export async function uploadCoverArtwork({
   buffer,
+  filePath: diskPath,
+  filename,
   originalname = '',
   mimetype = 'image/jpeg',
-  publicBaseUrl = '',
-  cloudinaryClient,
 }) {
+  if (diskPath) {
+    const name = filename || path.basename(diskPath)
+    const key = `uploads/covers/${name}`
+    return { key, url: key, filePath: diskPath }
+  }
+
   if (!buffer || buffer.length === 0) {
     throw new ApiError(400, 'Cover image buffer is required', 'MISSING_COVER_FILE')
   }
@@ -117,63 +151,40 @@ export async function uploadCoverArtwork({
     )
   }
 
-  const configured = cloudinaryClient
-    ? { cloudinary: cloudinaryClient, isConfigured: true }
-    : configureCloudinary()
-
-  if (configured.isConfigured) {
-    const dataUri = `data:${mimetype || 'image/jpeg'};base64,${buffer.toString('base64')}`
-    const uploaded = await configured.cloudinary.uploader.upload(dataUri, {
-      folder: 'echo/covers',
-      resource_type: 'image',
-    })
-    return {
-      url: uploaded.secure_url || uploaded.url,
-      provider: 'cloudinary',
-    }
-  }
-
-  const key = `cover-${crypto.randomUUID()}${ext}`
-  const { root, resolved } = resolveSafePath(key)
-  await fs.mkdir(root, { recursive: true })
+  const name = `${crypto.randomUUID()}${ext}`
+  const key = `uploads/covers/${name}`
+  const { resolved } = resolveSafePath(key)
+  await fs.mkdir(path.dirname(resolved), { recursive: true })
   await fs.writeFile(resolved, buffer)
 
-  const prefix = publicBaseUrl ? `${publicBaseUrl.replace(/\/$/, '')}` : ''
   return {
     key,
-    url: `${prefix}/api/songs/covers/${key}`,
-    provider: 'local',
+    url: key,
+    filePath: resolved,
   }
 }
 
-export async function deleteCoverArtwork(coverImage, cloudinaryClient) {
+export async function deleteCoverArtwork(coverImage) {
   if (!coverImage || typeof coverImage !== 'string') return
-
-  const localMarker = '/api/songs/covers/'
-  const markerIndex = coverImage.indexOf(localMarker)
-  if (markerIndex !== -1) {
-    const key = coverImage.slice(markerIndex + localMarker.length).split('?')[0]
-    if (key.startsWith('cover-')) {
-      await deleteFile(key)
-    }
+  if (coverImage.startsWith('data:') || /^https?:\/\//i.test(coverImage)) {
+    const marker = '/uploads/covers/'
+    const idx = coverImage.indexOf(marker)
+    if (idx === -1) return
+    const file = coverImage.slice(idx + marker.length).split('?')[0]
+    await deleteFile(`uploads/covers/${file}`)
     return
   }
 
-  if (coverImage.includes('cloudinary.com') && coverImage.includes('/echo/covers/')) {
-    const configured = cloudinaryClient
-      ? { cloudinary: cloudinaryClient, isConfigured: true }
-      : configureCloudinary()
-    if (!configured.isConfigured) return
-    const match = /\/(echo\/covers\/[^./?]+)/.exec(coverImage)
-    if (match?.[1]) {
-      await configured.cloudinary.uploader.destroy(match[1]).catch(() => {})
-    }
+  const normalized = coverImage.replace(/^\/+/, '').split('?')[0]
+  if (normalized.startsWith('uploads/covers/')) {
+    await deleteFile(normalized)
   }
 }
 
 export async function getCoverFilePath(key) {
-  if (!key || !key.startsWith('cover-')) {
+  const safeName = path.basename(String(key || ''))
+  if (!safeName || String(key).includes('..')) {
     throw new ApiError(404, 'Cover artwork not found', 'COVER_NOT_FOUND')
   }
-  return getFilePath(key)
+  return getFilePath(`uploads/covers/${safeName}`)
 }
