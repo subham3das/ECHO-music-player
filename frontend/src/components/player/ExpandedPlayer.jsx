@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   ChevronDown,
   ExternalLink,
-  Heart,
+  Info,
   ListMusic,
   MoreHorizontal,
   Pause,
@@ -13,13 +13,16 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  UserCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { useFavoriteStore } from '../../store/favoriteStore.js'
+import { Link } from 'react-router-dom'
+import { ROUTES } from '../../constants/routes'
 import { usePlayerStore } from '../../store/playerStore.js'
-import { useToast } from '../../hooks/useToast'
 import { cn } from '../../utils/cn'
+import { FavoriteButton } from '../common/FavoriteButton'
+import { LibraryButton } from '../common/LibraryButton'
 import { Button, ErrorMessage } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
 import { SeekBar } from './SeekBar'
@@ -49,30 +52,11 @@ export function ExpandedPlayer() {
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle)
   const toggleQueueOpen = usePlayerStore((state) => state.toggleQueueOpen)
 
-  const favorites = useFavoriteStore((state) => state.favorites)
-  const toggleFavorite = useFavoriteStore((state) => state.toggleFavorite)
-  const toast = useToast()
-
   const [menuOpen, setMenuOpen] = useState(false)
 
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat
   const trackId = currentTrack?.id || currentTrack?._id
-  const isLiked =
-    Boolean(trackId) && favorites.some((item) => (item.id || item._id) === trackId)
-
-  const handleToggleFavorite = () => {
-    if (!currentTrack || !trackId) return
-    toggleFavorite({ ...currentTrack, _id: trackId })
-      .then((added) => {
-        toast[added ? 'success' : 'info'](
-          added ? 'Added to favorites' : 'Removed from favorites',
-          currentTrack.title,
-        )
-      })
-      .catch(() => {
-        toast.error('Favorite failed', 'Unable to update favorite status.')
-      })
-  }
+  const uploaderId = currentTrack?.uploadedBy?._id || currentTrack?.uploadedBy?.id
 
   return (
     <AnimatePresence>
@@ -108,16 +92,11 @@ export function ExpandedPlayer() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={toggleQueueOpen}
-              aria-label="Open queue"
-              className="relative text-echo-text"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Track options"
+              className="text-echo-text"
             >
-              <ListMusic className="h-5 w-5" />
-              {queueCount > 0 && (
-                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] px-1 text-[10px] font-bold text-[var(--echo-player-cta-text)]">
-                  {queueCount}
-                </span>
-              )}
+              <MoreHorizontal className="h-5 w-5" />
             </Button>
           </div>
 
@@ -130,17 +109,9 @@ export function ExpandedPlayer() {
             />
 
             <div className="relative flex w-full items-start justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleToggleFavorite}
-                aria-label={isLiked ? 'Remove from favorites' : 'Add to favorites'}
-                className={cn(
-                  'mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--echo-hover)]',
-                  isLiked ? 'text-echo-highlight' : 'text-echo-muted hover:text-echo-text',
-                )}
-              >
-                <Heart className={cn('h-5 w-5', isLiked && 'fill-current')} />
-              </button>
+              <div className="flex shrink-0 items-center">
+                <FavoriteButton track={currentTrack} size="lg" />
+              </div>
 
               <div className="min-w-0 flex-1 text-center">
                 <h2 className="truncate text-[22px] sm:text-2xl font-bold tracking-tight text-echo-text">
@@ -156,23 +127,42 @@ export function ExpandedPlayer() {
                 ) : (
                   currentTrack.uploadedBy?.name && (
                     <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
-                      Uploaded to Echo by {currentTrack.uploadedBy.name}
+                      Uploaded to Echo by{' '}
+                      {uploaderId ? (
+                        <Link
+                          to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                          onClick={() => setExpanded(false)}
+                          className="font-medium text-echo-text/90 hover:underline"
+                        >
+                          {currentTrack.uploadedBy.name}
+                        </Link>
+                      ) : (
+                        currentTrack.uploadedBy.name
+                      )}
                     </p>
                   )
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-label="Track options"
-                className="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-echo-muted transition-colors hover:bg-[var(--echo-hover)] hover:text-echo-text"
-              >
-                <MoreHorizontal className="h-5 w-5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <LibraryButton track={currentTrack} size="lg" />
+                <button
+                  type="button"
+                  onClick={toggleQueueOpen}
+                  aria-label="Open queue"
+                  className="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-echo-muted transition-colors hover:bg-[var(--echo-hover)] hover:text-echo-text"
+                >
+                  <ListMusic className="h-5 w-5" />
+                  {queueCount > 0 && (
+                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] px-1 text-[10px] font-bold text-[var(--echo-player-cta-text)]">
+                      {queueCount}
+                    </span>
+                  )}
+                </button>
+              </div>
 
               {menuOpen && (
-                <div className="absolute right-0 top-10 z-20 w-56 rounded-2xl border border-echo-border bg-echo-surface p-2 shadow-xl shadow-black/15 dark:shadow-black/55">
+                <div className="absolute right-0 top-11 z-20 w-56 rounded-2xl border border-echo-border bg-echo-surface p-2 shadow-xl shadow-black/15 dark:shadow-black/55">
                   <div className="flex items-center gap-2 rounded-xl px-2.5 py-2">
                     <button
                       type="button"
@@ -197,6 +187,32 @@ export function ExpandedPlayer() {
                       className="h-1 flex-1 cursor-pointer accent-[var(--echo-wave-active)]"
                     />
                   </div>
+                  {trackId && (
+                    <Link
+                      to={`${ROUTES.SONG_DETAIL}/${trackId}`}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setExpanded(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-echo-text hover:bg-[var(--echo-hover)]"
+                    >
+                      <Info className="h-3.5 w-3.5 text-echo-muted" />
+                      <span>Song details</span>
+                    </Link>
+                  )}
+                  {uploaderId && (
+                    <Link
+                      to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setExpanded(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-echo-text hover:bg-[var(--echo-hover)]"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 text-echo-muted" />
+                      <span>Uploader profile</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

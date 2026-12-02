@@ -37,7 +37,7 @@ export function Leaderboard() {
     <section className="mx-auto max-w-3xl min-w-0 space-y-6">
       <PageHeader
         title="Top Uploaders"
-        description="Community members ranked by the number of songs uploaded to Echo."
+        description="Community contributors ranked by songs uploaded to Echo — never confused with original song artists."
         actions={
           <Link to={ROUTES.UPLOAD}>
             <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
@@ -65,49 +65,66 @@ export function Leaderboard() {
         <div className="space-y-2.5">
           {uploaders.map((entry) => {
             const isSelf = user?.id && entry.userId === user.id
+            const badges = Array.isArray(entry.badges) ? entry.badges : []
             return (
-              <Card
-                key={entry.userId}
-                variant="glass"
-                className={cn(
-                  'flex items-center justify-between gap-4 p-4',
-                  isSelf && 'border-echo-primary/45 bg-echo-primary/10',
-                )}
-              >
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <span
-                    className={cn(
-                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
-                      entry.rank === 1
-                        ? 'bg-echo-primary/20 text-echo-primary'
-                        : entry.rank === 2
-                          ? 'bg-echo-secondary/20 text-echo-secondary'
-                          : 'bg-echo-surface text-echo-muted',
-                    )}
-                  >
-                    {entry.rank}.
-                  </span>
-                  <Avatar name={entry.name} size="md" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-echo-text">
-                      {entry.name}
-                      {isSelf && (
-                        <span className="ml-2 text-xs font-medium text-echo-primary">(You)</span>
+              <Link key={entry.userId} to={`${ROUTES.UPLOADERS}/${entry.userId}`} className="block">
+                <Card
+                  variant="glass"
+                  className={cn(
+                    'flex items-center justify-between gap-4 p-4 transition-colors hover:border-echo-text/20',
+                    isSelf && 'border-echo-primary/45 bg-echo-primary/10',
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span
+                      className={cn(
+                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
+                        entry.rank === 1
+                          ? 'bg-echo-primary/20 text-echo-primary'
+                          : entry.rank === 2
+                            ? 'bg-echo-secondary/20 text-echo-secondary'
+                            : 'bg-echo-surface text-echo-muted',
                       )}
-                    </p>
-                    <p className="text-xs text-echo-muted">
-                      {entry.songsUploaded} {entry.songsUploaded === 1 ? 'song uploaded' : 'songs uploaded'}
-                    </p>
+                    >
+                      #{entry.rank}
+                    </span>
+                    <Avatar name={entry.name} src={entry.avatar} size="md" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-echo-text">
+                        {entry.name}
+                        {isSelf && (
+                          <span className="ml-2 text-xs font-medium text-echo-primary">(You)</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-echo-muted">
+                        {entry.songsUploaded}{' '}
+                        {entry.songsUploaded === 1 ? 'song uploaded' : 'songs uploaded'}
+                        {entry.communityAdds > 0 ? ` · ${entry.communityAdds} listener adds` : ''}
+                      </p>
+                      {badges.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {badges.map((badge) => (
+                            <span
+                              key={badge.id}
+                              className="inline-flex items-center gap-1 rounded-full bg-echo-surface/90 px-2 py-0.5 text-[10px] font-medium text-echo-text"
+                            >
+                              <span>{badge.icon}</span>
+                              <span>{badge.label}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-semibold tabular-nums text-echo-text">
-                    {entry.songsUploaded}
-                  </p>
-                  <p className="text-[11px] text-echo-muted">uploads</p>
-                </div>
-              </Card>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-semibold tabular-nums text-echo-text">
+                      {entry.songsUploaded}
+                    </p>
+                    <p className="text-[11px] text-echo-muted">uploads</p>
+                  </div>
+                </Card>
+              </Link>
             )
           })}
         </div>

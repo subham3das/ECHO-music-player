@@ -24,6 +24,9 @@ const YouTube = lazy(() => import('../pages/YouTube').then((m) => ({ default: m.
 const Leaderboard = lazy(() =>
   import('../pages/Leaderboard').then((m) => ({ default: m.Leaderboard })),
 )
+const UploaderProfile = lazy(() =>
+  import('../pages/UploaderProfile').then((m) => ({ default: m.UploaderProfile })),
+)
 const Settings = lazy(() => import('../pages/Settings').then((m) => ({ default: m.Settings })))
 
 export function AppRoutes() {
@@ -47,6 +50,7 @@ export function AppRoutes() {
               <Route path={`${ROUTES.PLAYLISTS}/:id`} element={<PlaylistDetail />} />
               <Route path={ROUTES.YOUTUBE} element={<YouTube />} />
               <Route path={ROUTES.LEADERBOARD} element={<Leaderboard />} />
+              <Route path={`${ROUTES.UPLOADERS}/:userId`} element={<UploaderProfile />} />
               <Route path={ROUTES.SETTINGS} element={<Settings />} />
             </Route>
           </Route>

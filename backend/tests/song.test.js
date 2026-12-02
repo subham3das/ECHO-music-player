@@ -269,6 +269,19 @@ describe('Echo Song & Audio Management System', () => {
     assert.equal(lbRes.status, 200)
     assert.equal(lbBody.data.uploaders[0].name, 'Song Owner')
     assert.equal(lbBody.data.uploaders[0].songsUploaded, 2)
+    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'founding_uploader'))
+    assert.ok(lbBody.data.uploaders[0].badges.some((b) => b.id === 'early_contributor'))
+
+    const uploaderProfileRes = await fetch(
+      `${baseUrl}/songs/uploaders/${lbBody.data.uploaders[0].userId}`,
+      { headers: { Authorization: `Bearer ${otherToken}` } },
+    )
+    const uploaderProfileBody = await uploaderProfileRes.json()
+    assert.equal(uploaderProfileRes.status, 200)
+    assert.equal(uploaderProfileBody.data.user.name, 'Song Owner')
+    assert.equal(uploaderProfileBody.data.stats.songsUploaded, 2)
+    assert.ok(uploaderProfileBody.data.badges.some((b) => b.id === 'founding_uploader'))
+    assert.equal(uploaderProfileBody.data.uploads.length, 2)
 
     // Removing from library only removes reference, keeping global song intact
     const remLibRes = await fetch(`${baseUrl}/library/${uploadedSongId}`, {

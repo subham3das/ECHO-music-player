@@ -16,14 +16,15 @@ import {
   Trash2,
   Video,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
 import { useAuth } from '../../hooks/useAuth'
-import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { cn } from '../../utils/cn'
 import { formatDuration } from '../../utils/format'
+import { FavoriteButton } from '../common/FavoriteButton'
+import { LibraryButton } from '../common/LibraryButton'
 import { Button } from '../ui'
 
 const WAVE_BARS = [
@@ -86,11 +87,9 @@ export function TrackCard({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [openUpward, setOpenUpward] = useState(false)
-  const [isTogglingFav, setIsTogglingFav] = useState(false)
   const menuRef = useRef(null)
   const navigate = useNavigate()
   const { user } = useAuth()
-  const toast = useToast()
 
   const trackId = track.id || track._id
   const isYoutube =
@@ -118,24 +117,12 @@ export function TrackCard({
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [menuOpen])
 
-  const handleFavoriteClick = async () => {
+  const handleFavoriteClick = () => {
     if (onFavorite) {
       onFavorite(track)
       return
     }
-    if (isTogglingFav) return
-    setIsTogglingFav(true)
-    try {
-      const added = await toggleFavorite({ ...track, _id: trackId })
-      toast[added ? 'success' : 'info'](
-        added ? 'Added to favorites' : 'Removed from favorites',
-        track.title,
-      )
-    } catch {
-      toast.error('Favorite failed', 'Unable to update favorite status.')
-    } finally {
-      setIsTogglingFav(false)
-    }
+    toggleFavorite({ ...track, _id: trackId }).catch(() => {})
   }
 
   const isList = viewMode === 'list'
@@ -204,8 +191,18 @@ export function TrackCard({
           </span>
         </div>
         {!isYoutube && uploaderName && (
-          <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
-            Uploaded to Echo by {uploaderName}
+          <p className="mt-0.5 truncate text-[11px] text-echo-muted/80" onClick={(e) => e.stopPropagation()}>
+            Uploaded to Echo by{' '}
+            {uploaderId ? (
+              <Link
+                to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                className="font-medium text-echo-text/90 hover:underline"
+              >
+                {uploaderName}
+              </Link>
+            ) : (
+              uploaderName
+            )}
           </p>
         )}
         {!isList &&
@@ -231,7 +228,13 @@ export function TrackCard({
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
+          <FavoriteButton
+            track={track}
+            size="sm"
+            onToggle={onFavorite}
+          />
+          <LibraryButton track={track} size="sm" />
           <div ref={menuRef} className="relative" onClick={(e) => e.stopPropagation()}>
             <Button
               variant="ghost"

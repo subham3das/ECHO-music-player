@@ -20,6 +20,7 @@ export const ROUTES = {
   YOUTUBE: '/youtube',
   LEADERBOARD: '/leaderboard',
   SONG_DETAIL: '/songs',
+  UPLOADERS: '/uploaders',
   SETTINGS: '/settings',
   LOGIN: '/login',
   REGISTER: '/register',

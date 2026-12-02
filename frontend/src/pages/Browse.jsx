@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Compass, Flame, Pause, Play, Plus, Search, TrendingUp, Upload } from 'lucide-react'
+import { Compass, Flame, Pause, Play, Search, TrendingUp, Upload } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { FavoriteButton } from '../components/common/FavoriteButton'
+import { LibraryButton } from '../components/common/LibraryButton'
 import { Button, Card, ErrorMessage, Input, PageHeader, Skeleton, Tabs } from '../components/ui'
 import { ROUTES } from '../constants/routes'
-import { useToast } from '../hooks/useToast'
 import * as songService from '../services/songService.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
@@ -22,13 +23,11 @@ function BrowseSongCard({
   song,
   isSelected,
   isPlaying,
-  isInLibrary,
-  isBusy,
   onPlay,
-  onAddToLibrary,
 }) {
   const id = song.id || song._id
   const artwork = resolveArtworkUrl(song)
+  const uploaderId = song.uploadedBy?._id || song.uploadedBy?.id || song.uploadedBy
   const uploaderName = song.uploadedBy?.name || 'Echo Community'
 
   return (
@@ -72,7 +71,17 @@ function BrowseSongCard({
             {song.artist || 'Unknown Artist'}
           </p>
           <p className="mt-1 truncate text-[11px] text-echo-muted">
-            Uploaded to Echo by <span className="font-medium text-echo-text/90">{uploaderName}</span>
+            Uploaded to Echo by{' '}
+            {uploaderId ? (
+              <Link
+                to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                className="font-medium text-echo-text/90 hover:underline"
+              >
+                {uploaderName}
+              </Link>
+            ) : (
+              <span className="font-medium text-echo-text/90">{uploaderName}</span>
+            )}
           </p>
           <p className="mt-0.5 text-[11px] tabular-nums text-echo-muted">
             {song.playCount || 0} {song.playCount === 1 ? 'play' : 'plays'}
@@ -81,7 +90,7 @@ function BrowseSongCard({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-echo-border pt-3">
+      <div className="flex items-center justify-between gap-2 border-t border-echo-border pt-3">
         <Button
           size="sm"
           onClick={() => onPlay(song)}
@@ -97,30 +106,17 @@ function BrowseSongCard({
           {isSelected && isPlaying ? 'Pause' : 'Play'}
         </Button>
 
-        <Button
-          size="sm"
-          variant={isInLibrary ? 'outline' : 'secondary'}
-          disabled={isInLibrary || isBusy}
-          isLoading={isBusy}
-          onClick={() => onAddToLibrary(song)}
-          leftIcon={
-            isInLibrary ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />
-          }
-          className="flex-1"
-        >
-          {isInLibrary ? 'In Library' : 'Add to Library'}
-        </Button>
+        <div className="flex items-center gap-0.5">
+          <FavoriteButton track={song} size="md" />
+          <LibraryButton track={song} size="md" />
+        </div>
       </div>
     </Card>
   )
 }
 
 export function Browse() {
-  const toast = useToast()
-
-  const libraryTracks = useLibraryStore((state) => state.tracks)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
-  const addToLibrary = useLibraryStore((state) => state.addToLibrary)
 
   const currentTrack = usePlayerStore((state) => state.currentTrack)
   const isPlaying = usePlayerStore((state) => state.isPlaying)
@@ -131,15 +127,12 @@ export function Browse() {
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [busyId, setBusyId] = useState(null)
   const [feeds, setFeeds] = useState({
     recentlyUploaded: [],
     trending: [],
     popular: [],
     songs: [],
   })
-
-  const libraryIds = new Set(libraryTracks.map((t) => t.id || t._id))
 
   const loadBrowse = useCallback(async () => {
     setIsLoading(true)
@@ -192,19 +185,6 @@ export function Browse() {
     playTrack(song, upcoming)
   }
 
-  const handleAdd = async (song) => {
-    const id = song.id || song._id
-    setBusyId(id)
-    try {
-      await addToLibrary(id)
-      toast.success('Added to Library', `${song.title} saved to your library.`)
-    } catch {
-      toast.error('Failed to add', 'Could not add this song to your library.')
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   const renderSection = (title, icon, items) => {
     if (!items || items.length === 0) return null
     return (
@@ -222,10 +202,7 @@ export function Browse() {
                 song={song}
                 isSelected={(currentTrack?.id || currentTrack?._id) === id}
                 isPlaying={isPlaying}
-                isInLibrary={Boolean(song.inLibrary) || libraryIds.has(id)}
-                isBusy={busyId === id}
                 onPlay={(item) => handlePlay(item, items)}
-                onAddToLibrary={handleAdd}
               />
             )
           })}
@@ -241,7 +218,7 @@ export function Browse() {
     <section className="min-w-0 space-y-7">
       <PageHeader
         title="Browse Songs"
-        description="Discover songs uploaded by the Echo community. Original artists and community uploaders are always credited separately."
+        description="Discover songs uploaded by the Echo community. Original artists and uploaders remain separate."
         actions={
           <Link to={ROUTES.UPLOAD}>
             <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>

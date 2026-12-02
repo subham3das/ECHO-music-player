@@ -13,6 +13,7 @@ import {
   isSongUploader,
   serializeSong,
 } from '../utils/songPresenter.js'
+import { computeUploaderBadges } from '../utils/uploaderBadges.js'
 import {
   buildAudioKey,
   deleteFile as deleteB2File,
@@ -319,15 +320,28 @@ export async function getSongForUser(songId, userId, { requireOwner = false } = 
 
 export async function getSongDetailsForUser(songId, userId) {
   const song = await getSongForUser(songId, userId)
-  const [countsMap, inLibrary] = await Promise.all([
+  const uploaderId = song.uploadedBy?._id || song.uploadedBy
+  const [countsMap, inLibrary, uploaderMeta] = await Promise.all([
     getAddedByCountMap([song._id]),
     User.exists({ _id: userId, librarySongs: song._id }),
+    uploaderId ? getUploaderStatsSummary(uploaderId) : null,
   ])
 
-  return serializeSong(song, {
+  const serialized = serializeSong(song, {
     addedByCount: countsMap.get(song._id.toString()) ?? 0,
     inLibrary: Boolean(inLibrary),
   })
+
+  if (uploaderMeta && serialized.uploadedBy) {
+    serialized.uploadedBy = {
+      ...serialized.uploadedBy,
+      songsUploaded: uploaderMeta.songsUploaded,
+      communityAdds: uploaderMeta.communityAdds,
+      badges: uploaderMeta.badges,
+    }
+  }
+
+  return serialized
 }
 
 export async function browseGlobalSongs({
@@ -528,44 +542,155 @@ export async function getHomeFeedForUser(userId) {
   }
 }
 
-export async function getTopUploadersLeaderboard(limit = 50) {
-  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50))
-  const rows = await Song.aggregate([
+async function getContributorOrderMap() {
+  const earliest = await Song.aggregate([
     { $match: { sourceType: 'upload', visibility: 'global' } },
-    {
-      $group: {
-        _id: '$uploadedBy',
-        songsUploaded: { $sum: 1 },
-        totalPlays: { $sum: '$playCount' },
-      },
-    },
-    { $sort: { songsUploaded: -1, totalPlays: -1 } },
-    { $limit: safeLimit },
-    {
-      $lookup: {
-        from: 'users',
-        localField: '_id',
-        foreignField: '_id',
-        as: 'user',
-      },
-    },
-    { $unwind: '$user' },
-    {
-      $project: {
-        _id: 0,
-        userId: { $toString: '$_id' },
-        name: '$user.name',
-        avatar: '$user.avatar',
-        songsUploaded: 1,
-        totalPlays: 1,
-      },
-    },
+    { $group: { _id: '$uploadedBy', firstUploadAt: { $min: '$createdAt' } } },
+    { $sort: { firstUploadAt: 1 } },
+    { $limit: 50 },
+  ])
+  const orderMap = new Map()
+  earliest.forEach((row, index) => {
+    orderMap.set(row._id.toString(), index + 1)
+  })
+  return orderMap
+}
+
+async function getCommunityAddsByUploaderMap(uploaderObjectIds = []) {
+  if (uploaderObjectIds.length === 0) return new Map()
+  const uploaderSongs = await Song.find({
+    uploadedBy: { $in: uploaderObjectIds },
+    sourceType: 'upload',
+    visibility: 'global',
+  })
+    .select('_id uploadedBy')
+    .lean()
+
+  if (uploaderSongs.length === 0) return new Map()
+
+  const countsBySong = await getAddedByCountMap(uploaderSongs.map((s) => s._id))
+  const addsByUploader = new Map()
+  for (const s of uploaderSongs) {
+    const uid = s.uploadedBy.toString()
+    const c = countsBySong.get(s._id.toString()) || 0
+    addsByUploader.set(uid, (addsByUploader.get(uid) || 0) + c)
+  }
+  return addsByUploader
+}
+
+async function getUploaderStatsSummary(uploaderId) {
+  if (!mongoose.isValidObjectId(uploaderId)) return null
+  const uid = new mongoose.Types.ObjectId(uploaderId.toString())
+  const [songsUploaded, addsMap, orderMap] = await Promise.all([
+    Song.countDocuments({ uploadedBy: uid, sourceType: 'upload', visibility: 'global' }),
+    getCommunityAddsByUploaderMap([uid]),
+    getContributorOrderMap(),
+  ])
+  const communityAdds = addsMap.get(uid.toString()) || 0
+  const contributorOrder = orderMap.get(uid.toString()) ?? null
+  return {
+    songsUploaded,
+    communityAdds,
+    badges: computeUploaderBadges({ songsUploaded, communityAdds, contributorOrder }),
+  }
+}
+
+export async function getUploaderProfileForUser(uploaderId, viewerId) {
+  if (!mongoose.isValidObjectId(uploaderId)) {
+    throw new ApiError(400, 'Invalid uploader ID', 'INVALID_ID')
+  }
+  const user = await User.findById(uploaderId).select('name avatar createdAt').lean()
+  if (!user) {
+    throw new ApiError(404, 'Uploader not found', 'USER_NOT_FOUND')
+  }
+
+  const [songDocs, stats] = await Promise.all([
+    Song.find({ uploadedBy: uploaderId, sourceType: 'upload', visibility: 'global' })
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
+      .limit(50),
+    getUploaderStatsSummary(uploaderId),
   ])
 
-  return rows.map((row, idx) => ({
-    rank: idx + 1,
-    ...row,
-  }))
+  const uploads = await hydrateSongs(songDocs, viewerId)
+  const totalPlays = uploads.reduce((sum, s) => sum + (s.playCount || 0), 0)
+
+  return {
+    user: {
+      id: user._id.toString(),
+      _id: user._id.toString(),
+      name: user.name,
+      avatar: user.avatar || '',
+      joinedAt: user.createdAt,
+    },
+    stats: {
+      songsUploaded: stats?.songsUploaded ?? uploads.length,
+      communityAdds: stats?.communityAdds ?? 0,
+      totalPlays,
+    },
+    badges: stats?.badges || [],
+    uploads,
+  }
+}
+
+export async function getTopUploadersLeaderboard(limit = 50) {
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50))
+  const [rows, orderMap] = await Promise.all([
+    Song.aggregate([
+      { $match: { sourceType: 'upload', visibility: 'global' } },
+      {
+        $group: {
+          _id: '$uploadedBy',
+          songsUploaded: { $sum: 1 },
+          totalPlays: { $sum: '$playCount' },
+        },
+      },
+      { $sort: { songsUploaded: -1, totalPlays: -1 } },
+      { $limit: safeLimit },
+      {
+        $lookup: {
+          from: 'users',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: '$user' },
+      {
+        $project: {
+          _id: 0,
+          rawUserId: '$_id',
+          userId: { $toString: '$_id' },
+          name: '$user.name',
+          avatar: '$user.avatar',
+          songsUploaded: 1,
+          totalPlays: 1,
+        },
+      },
+    ]),
+    getContributorOrderMap(),
+  ])
+
+  const addsMap = await getCommunityAddsByUploaderMap(rows.map((r) => r.rawUserId))
+
+  return rows.map((row, idx) => {
+    const communityAdds = addsMap.get(row.userId) || 0
+    const contributorOrder = orderMap.get(row.userId) ?? null
+    return {
+      rank: idx + 1,
+      userId: row.userId,
+      name: row.name,
+      avatar: row.avatar || '',
+      songsUploaded: row.songsUploaded,
+      totalPlays: row.totalPlays,
+      communityAdds,
+      badges: computeUploaderBadges({
+        songsUploaded: row.songsUploaded,
+        communityAdds,
+        contributorOrder,
+      }),
+    }
+  })
 }
 
 export async function getSongStreamData(songId, userId, rangeHeader) {

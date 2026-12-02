@@ -9,6 +9,7 @@ import {
   getSongForUser,
   getSongStreamData,
   getTopUploadersLeaderboard,
+  getUploaderProfileForUser,
   listUserSongs,
   recordSongPlay,
   updateSongForUser,
@@ -143,6 +144,16 @@ export const getLeaderboard = asyncHandler(async (req, res) => {
     statusCode: 200,
     message: 'Top uploaders fetched successfully',
     data: { uploaders },
+  })
+})
+
+export const getUploaderProfile = asyncHandler(async (req, res) => {
+  const profile = await getUploaderProfileForUser(req.params.userId, req.user._id)
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Uploader profile fetched successfully',
+    data: profile,
   })
 })
 

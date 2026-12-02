@@ -7,6 +7,7 @@ import {
   getSongCover,
   getSongs,
   getStreamToken,
+  getUploaderProfile,
   recordPlay,
   streamSong,
   updateSong,
@@ -25,6 +26,7 @@ router.use(protect)
 router.post('/upload', uploadAudio, uploadSong)
 router.get('/browse', browseSongs)
 router.get('/home', getHomeFeed)
+router.get('/uploaders/:userId', getUploaderProfile)
 router.get('/', getSongs)
 router.get('/:id/stream-token', getStreamToken)
 router.post('/:id/play', recordPlay)

@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
-  Check,
-  Heart,
   ListMusic,
   Music2,
   Pause,
   Pencil,
   Play,
-  Plus,
   Trash2,
   Users,
 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { FavoriteButton } from '../components/common/FavoriteButton'
+import { LibraryButton } from '../components/common/LibraryButton'
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
 import { EditSongModal } from '../components/song/EditSongModal'
 import { Button, Card, ErrorMessage, Loader, Modal } from '../components/ui'
@@ -20,12 +19,10 @@ import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import * as songService from '../services/songService.js'
-import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
-import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
 export function SongDetails() {
@@ -34,12 +31,8 @@ export function SongDetails() {
   const { user } = useAuth()
   const toast = useToast()
 
-  const addToLibrary = useLibraryStore((state) => state.addToLibrary)
   const removeFromLibrary = useLibraryStore((state) => state.removeFromLibrary)
   const deleteSong = useSongStore((state) => state.deleteSong)
-
-  const favorites = useFavoriteStore((state) => state.favorites)
-  const toggleFavorite = useFavoriteStore((state) => state.toggleFavorite)
 
   const currentTrack = usePlayerStore((state) => state.currentTrack)
   const isPlaying = usePlayerStore((state) => state.isPlaying)
@@ -51,7 +44,6 @@ export function SongDetails() {
   const [song, setSong] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [isLibraryBusy, setIsLibraryBusy] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isPlaylistOpen, setIsPlaylistOpen] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
@@ -91,10 +83,10 @@ export function SongDetails() {
 
   const songId = song?.id || song?._id
   const isSelected = Boolean(songId && (currentTrack?.id || currentTrack?._id) === songId)
-  const isLiked = Boolean(songId && favorites.some((fav) => (fav.id || fav._id) === songId))
   const isYoutube = song?.sourceType === 'youtube' || Boolean(song?.youtubeId)
   const uploaderId = song?.uploadedBy?._id || song?.uploadedBy?.id || song?.uploadedBy
   const isUploader = Boolean(user?.id && uploaderId && String(uploaderId) === String(user.id))
+  const uploaderBadges = Array.isArray(song?.uploadedBy?.badges) ? song.uploadedBy.badges : []
   const artwork = resolveArtworkUrl(song)
 
   const handlePlay = () => {
@@ -104,42 +96,6 @@ export function SongDetails() {
       return
     }
     playTrack(song, [])
-  }
-
-  const handleToggleLibrary = async () => {
-    if (!song || isLibraryBusy) return
-    setIsLibraryBusy(true)
-    try {
-      if (song.inLibrary) {
-        await removeFromLibrary(songId)
-        setSong((prev) =>
-          prev
-            ? {
-                ...prev,
-                inLibrary: false,
-                addedByCount: Math.max(0, (prev.addedByCount || 1) - 1),
-              }
-            : prev,
-        )
-        toast.info('Removed from Library', song.title)
-      } else {
-        const res = await addToLibrary(songId)
-        setSong((prev) =>
-          prev
-            ? {
-                ...prev,
-                ...(res?.song || {}),
-                inLibrary: true,
-              }
-            : prev,
-        )
-        toast.success('Added to Library', song.title)
-      }
-    } catch {
-      toast.error('Library update failed', 'Please try again.')
-    } finally {
-      setIsLibraryBusy(false)
-    }
   }
 
   const handleDelete = async () => {
@@ -195,7 +151,10 @@ export function SongDetails() {
                 {song.title}
               </h1>
               <p className="text-sm text-echo-muted">
-                Artist: <span className="font-semibold text-echo-text">{song.artist || 'Unknown Artist'}</span>
+                Artist:{' '}
+                <span className="font-semibold text-echo-text">
+                  {song.artist || 'Unknown Artist'}
+                </span>
               </p>
               {song.album && song.album !== 'Unknown Album' && (
                 <p className="text-sm text-echo-muted">
@@ -215,9 +174,31 @@ export function SongDetails() {
               <p className="text-[11px] uppercase tracking-wider text-echo-muted">
                 Uploaded to Echo by
               </p>
-              <p className="mt-1 truncate text-sm font-semibold text-echo-text">
-                {song.uploadedBy?.name || 'Echo Community'}
-              </p>
+              {uploaderId ? (
+                <Link
+                  to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                  className="mt-1 block truncate text-sm font-semibold text-echo-text hover:underline"
+                >
+                  {song.uploadedBy?.name || 'Echo Community'}
+                </Link>
+              ) : (
+                <p className="mt-1 truncate text-sm font-semibold text-echo-text">
+                  {song.uploadedBy?.name || 'Echo Community'}
+                </p>
+              )}
+              {uploaderBadges.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {uploaderBadges.slice(0, 2).map((badge) => (
+                    <span
+                      key={badge.id}
+                      className="inline-flex items-center gap-1 rounded-full bg-echo-primary/15 px-2 py-0.5 text-[10px] font-medium text-echo-primary"
+                    >
+                      <span>{badge.icon}</span>
+                      <span>{badge.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl bg-echo-surface/70 p-3.5">
@@ -252,24 +233,31 @@ export function SongDetails() {
               {isSelected && isPlaying ? 'Pause' : 'Play'}
             </Button>
 
-            <Button
-              variant={song.inLibrary ? 'outline' : 'secondary'}
-              isLoading={isLibraryBusy}
-              onClick={handleToggleLibrary}
-              leftIcon={
-                song.inLibrary ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />
-              }
-            >
-              {song.inLibrary ? 'In Library' : 'Add to Library'}
-            </Button>
+            <FavoriteButton
+              track={song}
+              size="lg"
+              className="border border-echo-border bg-echo-surface/70"
+            />
 
-            <Button
-              variant="outline"
-              onClick={() => toggleFavorite({ ...song, _id: songId }).catch(() => {})}
-              leftIcon={<Heart className={cn('h-4 w-4', isLiked && 'fill-current text-echo-highlight')} />}
-            >
-              {isLiked ? 'Favorited' : 'Favorite'}
-            </Button>
+            <LibraryButton
+              track={song}
+              size="lg"
+              onAfterToggle={(nextAdded) => {
+                setSong((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        inLibrary: nextAdded,
+                        addedByCount: Math.max(
+                          0,
+                          (prev.addedByCount ?? (nextAdded ? 0 : 1)) + (nextAdded ? 1 : -1),
+                        ),
+                      }
+                    : prev,
+                )
+              }}
+              className="border border-echo-border bg-echo-surface/70"
+            />
 
             <Button
               variant="outline"

@@ -3,6 +3,7 @@ import { useAudioPlayer } from '../../hooks/useAudioPlayer'
 import { useMediaSession } from '../../hooks/useMediaSession'
 import { recordSongPlay } from '../../services/songService.js'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
+import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { BackgroundPermissionPrompt } from './BackgroundPermissionPrompt'
 import { ExpandedPlayer } from './ExpandedPlayer'
@@ -47,6 +48,9 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     if (!useFavoriteStore.getState().hasLoaded) {
       useFavoriteStore.getState().fetchFavorites().catch(() => {})
+    }
+    if (!useLibraryStore.getState().hasLoaded) {
+      useLibraryStore.getState().fetchLibrary().catch(() => {})
     }
   }, [])
 

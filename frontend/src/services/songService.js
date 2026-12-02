@@ -40,6 +40,11 @@ export async function getTopUploaders(limit = 50) {
   return response.data.data.uploaders
 }
 
+export async function getUploaderProfile(userId) {
+  const response = await api.get(`/songs/uploaders/${userId}`)
+  return response.data.data
+}
+
 export async function uploadSong(formData, onUploadProgress) {
   const response = await api.post('/songs/upload', formData, {
     timeout: 120000,

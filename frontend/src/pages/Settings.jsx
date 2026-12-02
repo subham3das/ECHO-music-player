@@ -1,8 +1,11 @@
-import { useEffect, useMemo } from 'react'
-import { HardDrive, ListMusic, Music2, Video, Volume2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { HardDrive, ListMusic, Music2, Upload, Video, Volume2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Avatar, Button, Card, PageHeader, Tabs } from '../components/ui'
+import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
+import * as songService from '../services/songService.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { usePlaylistStore } from '../store/playlistStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
@@ -37,11 +40,19 @@ export function Settings() {
   const youtubeTracks = useYoutubeStore((state) => state.tracks)
   const fetchYoutubeTracks = useYoutubeStore((state) => state.fetchTracks)
 
+  const [uploaderSummary, setUploaderSummary] = useState(null)
+
   useEffect(() => {
     fetchSongs({ limit: 100 }).catch(() => {})
     fetchPlaylists().catch(() => {})
     fetchYoutubeTracks().catch(() => {})
-  }, [fetchSongs, fetchPlaylists, fetchYoutubeTracks])
+    if (user?.id) {
+      songService
+        .getUploaderProfile(user.id)
+        .then((data) => setUploaderSummary(data))
+        .catch(() => {})
+    }
+  }, [fetchSongs, fetchPlaylists, fetchYoutubeTracks, user?.id])
 
   const totalBytes = useMemo(
     () => songs.reduce((sum, song) => sum + (Number(song.fileSize) || 0), 0),
@@ -65,22 +76,57 @@ export function Settings() {
         description="Manage your Echo profile, appearance, player preferences, and library storage."
       />
 
-      <Card variant="glass" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <Avatar name={user?.name || 'Echo User'} size="lg" />
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-echo-muted">
-              Profile
-            </p>
-            <h2 className="mt-0.5 text-lg font-semibold text-echo-text">
-              {user?.name || 'Echo User'}
-            </h2>
-            <p className="text-sm text-echo-muted">{user?.email || ''}</p>
+      <Card variant="glass" className="space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <Avatar name={user?.name || 'Echo User'} src={user?.avatar} size="lg" />
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-echo-muted">
+                Uploader Profile
+              </p>
+              <h2 className="mt-0.5 text-lg font-semibold text-echo-text">
+                {user?.name || 'Echo User'}
+              </h2>
+              <p className="text-sm text-echo-muted">{user?.email || ''}</p>
+              <p className="mt-1 text-xs text-echo-muted">
+                🎵 {uploaderSummary?.stats?.songsUploaded ?? songTotal ?? songs.length} uploads ·{' '}
+                {uploaderSummary?.stats?.communityAdds ?? 0} listener adds
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {user?.id && (
+              <Link to={`${ROUTES.UPLOADERS}/${user.id}`}>
+                <Button variant="secondary" size="sm">
+                  Public Profile
+                </Button>
+              </Link>
+            )}
+            <Link to={ROUTES.UPLOAD}>
+              <Button size="sm" leftIcon={<Upload className="h-3.5 w-3.5" />}>
+                Upload
+              </Button>
+            </Link>
+            <Button variant="outline" size="sm" onClick={logout}>
+              Sign out
+            </Button>
           </div>
         </div>
-        <Button variant="outline" onClick={logout}>
-          Sign out
-        </Button>
+
+        {uploaderSummary?.badges?.length > 0 && (
+          <div className="flex flex-wrap gap-2 border-t border-echo-border pt-3">
+            {uploaderSummary.badges.map((badge) => (
+              <span
+                key={badge.id}
+                title={badge.description}
+                className="inline-flex items-center gap-1.5 rounded-full border border-echo-primary/25 bg-echo-primary/10 px-3 py-1 text-xs font-medium text-echo-text"
+              >
+                <span>{badge.icon}</span>
+                <span>{badge.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </Card>
 
       <Card variant="glass" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

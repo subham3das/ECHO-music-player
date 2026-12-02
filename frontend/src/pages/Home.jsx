@@ -180,6 +180,25 @@ export function Home() {
 
       <ErrorMessage message={error} />
 
+      <Card
+        variant="glass"
+        className="flex flex-col gap-4 border-echo-primary/25 bg-gradient-to-r from-echo-primary/10 via-echo-surface/80 to-echo-secondary/10 p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-echo-text">
+            Be one of the first Echo music contributors 🎵
+          </h2>
+          <p className="text-xs text-echo-muted sm:text-sm">
+            Upload songs, build the community library, and get recognized as an early Echo uploader.
+          </p>
+        </div>
+        <Link to={ROUTES.UPLOAD} className="shrink-0">
+          <Button size="sm" leftIcon={<Upload className="h-3.5 w-3.5" />}>
+            Upload song
+          </Button>
+        </Link>
+      </Card>
+
       {isLoading && isAllEmpty ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Skeleton className="h-48 w-full" />

@@ -255,7 +255,7 @@ export function Upload() {
     <section className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="Upload Music"
-        description="Share mp3, wav, flac, or m4a tracks up to 100MB to the Echo community library and your personal library."
+        description="Help build Echo's free music community. Upload songs with correct artist and singer details."
         actions={
           <Link to={ROUTES.LIBRARY}>
             <Button variant="outline">Back to Library</Button>

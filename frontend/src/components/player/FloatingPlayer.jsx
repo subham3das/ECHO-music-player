@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
-  Heart,
   ListMusic,
   Maximize2,
   Pause,
@@ -14,9 +13,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { cn } from '../../utils/cn'
+import { FavoriteButton } from '../common/FavoriteButton'
+import { LibraryButton } from '../common/LibraryButton'
 import { Button } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
 import { SeekBar } from './SeekBar'
@@ -46,13 +46,7 @@ export function FloatingPlayer() {
   const toggleQueueOpen = usePlayerStore((state) => state.toggleQueueOpen)
   const setExpanded = usePlayerStore((state) => state.setExpanded)
 
-  const favorites = useFavoriteStore((state) => state.favorites)
-  const toggleFavorite = useFavoriteStore((state) => state.toggleFavorite)
-
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat
-  const trackId = currentTrack?.id || currentTrack?._id
-  const isLiked =
-    Boolean(trackId) && favorites.some((item) => (item.id || item._id) === trackId)
 
   return (
     <AnimatePresence>
@@ -66,7 +60,7 @@ export function FloatingPlayer() {
           className="hidden md:block fixed bottom-5 left-[calc(16rem+1.5rem)] right-6 z-30"
         >
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-6 rounded-2xl border border-echo-border bg-echo-surface/95 px-5 py-3 shadow-xl shadow-black/10 backdrop-blur-xl dark:shadow-black/50">
-            <div className="flex w-64 min-w-0 items-center gap-3">
+            <div className="flex w-72 min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
@@ -99,17 +93,10 @@ export function FloatingPlayer() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => toggleFavorite({ ...currentTrack, _id: trackId }).catch(() => {})}
-                aria-label={isLiked ? 'Remove from favorites' : 'Add to favorites'}
-                className={cn(
-                  'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--echo-hover)]',
-                  isLiked ? 'text-echo-highlight' : 'text-echo-muted hover:text-echo-text',
-                )}
-              >
-                <Heart className={cn('h-4 w-4', isLiked && 'fill-current')} />
-              </button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <FavoriteButton track={currentTrack} size="sm" />
+                <LibraryButton track={currentTrack} size="sm" />
+              </div>
             </div>
 
             <div className="flex flex-1 max-w-lg flex-col items-center gap-1.5">
