@@ -12,7 +12,6 @@ import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
-import { useYoutubeStore } from '../store/youtubeStore.js'
 
 export function Home() {
   const { user } = useAuth()
@@ -22,7 +21,6 @@ export function Home() {
   const removeLibraryTrack = useLibraryStore((state) => state.removeTrack)
 
   const deleteSong = useSongStore((state) => state.deleteSong)
-  const deleteYoutubeTrack = useYoutubeStore((state) => state.deleteTrack)
   const fetchFavorites = useFavoriteStore((state) => state.fetchFavorites)
   const hasLoadedFavorites = useFavoriteStore((state) => state.hasLoaded)
 
@@ -75,11 +73,7 @@ export function Home() {
   const handleDelete = async (track) => {
     const id = track.id || track._id
     try {
-      if (track.type === 'youtube') {
-        await deleteYoutubeTrack(id)
-      } else {
-        await deleteSong(id)
-      }
+      await deleteSong(id)
       removeLibraryTrack(id)
       removeFromQueue(id)
       if ((currentTrack?.id || currentTrack?._id) === id) {

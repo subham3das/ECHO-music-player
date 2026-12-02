@@ -1,6 +1,6 @@
 import { Playlist } from '../models/Playlist.js'
 import { Song } from '../models/Song.js'
-import { YoutubeTrack } from '../models/YoutubeTrack.js'
+import '../models/YoutubeTrack.js'
 import { findOwnedDocument } from '../utils/ownership.js'
 
 const PLAYLIST_POPULATE = ['songs', 'youtubeTracks']
@@ -75,42 +75,16 @@ export async function removeSongFromPlaylist(playlistId, songId, userId) {
 
   await Playlist.updateOne(
     { _id: playlist._id },
-    { $pull: { songs: songId } },
+    { $pull: { songs: songId, youtubeTracks: songId } },
   )
 
   return Playlist.findById(playlist._id).populate(PLAYLIST_POPULATE)
 }
 
 export async function addYoutubeTrackToPlaylist(playlistId, trackId, userId) {
-  const playlist = await findOwnedDocument(Playlist, playlistId, userId, PLAYLIST_OWNERSHIP_OPTS)
-  const track = await findOwnedDocument(YoutubeTrack, trackId, userId, {
-    label: 'YouTube track',
-    ownerField: 'addedBy',
-    notFoundCode: 'YOUTUBE_TRACK_NOT_FOUND',
-    forbiddenMessage: 'Not authorized to add this YouTube track',
-  })
-
-  await Playlist.updateOne(
-    { _id: playlist._id },
-    { $addToSet: { youtubeTracks: track._id } },
-  )
-
-  return Playlist.findById(playlist._id).populate(PLAYLIST_POPULATE)
+  return addSongToPlaylist(playlistId, trackId, userId)
 }
 
 export async function removeYoutubeTrackFromPlaylist(playlistId, trackId, userId) {
-  const playlist = await findOwnedDocument(Playlist, playlistId, userId, PLAYLIST_OWNERSHIP_OPTS)
-  await findOwnedDocument(YoutubeTrack, trackId, userId, {
-    label: 'YouTube track',
-    ownerField: 'addedBy',
-    notFoundCode: 'YOUTUBE_TRACK_NOT_FOUND',
-    forbiddenMessage: 'Not authorized to modify this YouTube track',
-  })
-
-  await Playlist.updateOne(
-    { _id: playlist._id },
-    { $pull: { youtubeTracks: trackId } },
-  )
-
-  return Playlist.findById(playlist._id).populate(PLAYLIST_POPULATE)
+  return removeSongFromPlaylist(playlistId, trackId, userId)
 }

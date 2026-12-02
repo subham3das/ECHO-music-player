@@ -21,8 +21,9 @@ function toPlayerYoutubeTrack(track) {
   return {
     ...track,
     id: track._id,
-    type: 'youtube',
-    artist: track.artist || track.channel || 'YouTube',
+    type: 'audio',
+    sourceType: 'youtube',
+    artist: track.artist || track.channel || 'Unknown Artist',
     thumbnail: artwork,
     coverImage: artwork,
   }
@@ -75,7 +76,7 @@ export function YouTube() {
   const handlePlay = (track) => {
     setCurrentYoutubeTrack(track)
     const id = track.id || track._id
-    if ((currentTrack?.id || currentTrack?._id) === id && currentTrack?.type === 'youtube') {
+    if ((currentTrack?.id || currentTrack?._id) === id) {
       togglePlay()
       return
     }
@@ -139,16 +140,16 @@ export function YouTube() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-echo-highlight/15 text-echo-highlight">
             <Video className="h-6 w-6" />
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-echo-text">No YouTube tracks saved</h2>
+          <h2 className="mt-4 text-lg font-semibold text-echo-text">No imported YouTube songs</h2>
           <p className="mt-1 max-w-sm text-sm text-echo-muted">
-            Paste a youtube.com/watch, youtu.be, or youtube.com/playlist link to build your YouTube library.
+            Paste a YouTube song or playlist link to import cleaned tracks directly into your Echo library.
           </p>
           <Button
             className="mt-5"
             leftIcon={<Plus className="h-4 w-4" />}
             onClick={() => setIsAddOpen(true)}
           >
-            Add YouTube URL
+            Add Song URL
           </Button>
         </Card>
       ) : (
@@ -157,7 +158,7 @@ export function YouTube() {
             <TrackCard
               key={track.id}
               track={track}
-              isSelected={(currentTrack?.id || currentTrack?._id) === track.id && currentTrack?.type === 'youtube'}
+              isSelected={(currentTrack?.id || currentTrack?._id) === track.id}
               isPlaying={isPlaying}
               onPlay={handlePlay}
               onAddToQueue={handleAddToQueue}

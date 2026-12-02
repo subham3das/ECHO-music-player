@@ -101,8 +101,8 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title={mode === 'playlist' ? 'Import YouTube Playlist' : 'Add YouTube Song'}
-      description="Paste a YouTube video or playlist link. Echo detects the type automatically."
+      title={mode === 'playlist' ? 'Import YouTube Playlist' : 'Add Song from YouTube'}
+      description="Paste a link and Echo extracts cleaned song metadata directly into your library."
       footer={
         importSummary ? (
           <Button onClick={handleClose}>Done</Button>
@@ -114,9 +114,9 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
             <Button type="submit" form="echo-youtube-form" isLoading={isSubmitting}>
               {mode === 'playlist'
                 ? isSubmitting
-                  ? 'Importing playlist...'
-                  : 'Import playlist'
-                : 'Save track'}
+                  ? 'Importing songs...'
+                  : 'Import songs'
+                : 'Save song'}
             </Button>
           </>
         )

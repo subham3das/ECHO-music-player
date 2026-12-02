@@ -1,9 +1,10 @@
 import https from 'node:https'
-import { YoutubeTrack } from '../models/YoutubeTrack.js'
-import { findOwnedDocument } from '../utils/ownership.js'
-import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
+import { Song } from '../models/Song.js'
 import { extractYoutubeMetadata } from './metadataService.js'
+import { deleteUserSong } from './songService.js'
 import { importYoutubePlaylistForUser } from './youtubePlaylistService.js'
+import { extractYoutubeAudioInfo } from './youtubeStreamService.js'
+import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 
 function fetchSingleVideoOembed(youtubeId) {
   return new Promise((resolve) => {
@@ -47,6 +48,7 @@ export async function saveYoutubeTrackForUser({
   channel = '',
   duration = 0,
   playlistFetcher,
+  audioInfoExtractor = extractYoutubeAudioInfo,
 }) {
   const targetUrl = (url || youtubeUrl || '').trim()
   const detected = detectYoutubeUrl(targetUrl, mode)
@@ -61,7 +63,7 @@ export async function saveYoutubeTrackForUser({
 
   const youtubeId = detected.videoId || extractYoutubeId(targetUrl)
 
-  const existing = await YoutubeTrack.findOne({ addedBy: userId, youtubeId })
+  const existing = await Song.findOne({ uploadedBy: userId, youtubeId })
   if (existing) {
     return {
       type: 'single',
@@ -70,33 +72,45 @@ export async function saveYoutubeTrackForUser({
     }
   }
 
-  const oembed =
-    !title?.trim() || (!channel?.trim() && !artist?.trim())
-      ? await fetchSingleVideoOembed(youtubeId)
-      : null
+  let extractedStream = null
+  if (!title?.trim() || !duration || !channel?.trim()) {
+    try {
+      extractedStream = await audioInfoExtractor(youtubeId)
+    } catch {
+      extractedStream = null
+    }
+  }
+
+  const needsOembed =
+    (!title?.trim() && !extractedStream?.title) ||
+    (!channel?.trim() && !artist?.trim() && !extractedStream?.channel)
+  const oembed = needsOembed ? await fetchSingleVideoOembed(youtubeId) : null
+
   const meta = extractYoutubeMetadata({
     youtubeId,
-    title,
+    title: title || extractedStream?.title || '',
     artist,
     album,
-    channel,
-    thumbnail,
-    duration,
+    channel: channel || extractedStream?.channel || '',
+    thumbnail: thumbnail || extractedStream?.thumbnail || '',
+    duration: duration || extractedStream?.duration || 0,
     oembed,
   })
 
-  const track = await YoutubeTrack.create({
+  const track = await Song.create({
     title: meta.title,
     artist: meta.artist,
     album: meta.album,
     coverImage: meta.coverImage,
+    thumbnail: meta.thumbnail,
+    sourceType: 'youtube',
+    importKind: 'single',
     youtubeUrl: targetUrl,
     youtubeId,
-    thumbnail: meta.thumbnail,
-    channel: meta.channel,
     duration: meta.duration,
-    sourceType: 'single',
-    addedBy: userId,
+    fileSize: extractedStream?.contentLength || 0,
+    mimeType: extractedStream?.mimeType || 'audio/mp4',
+    uploadedBy: userId,
   })
 
   return {
@@ -107,17 +121,9 @@ export async function saveYoutubeTrackForUser({
 }
 
 export async function listYoutubeTracksForUser(userId) {
-  return YoutubeTrack.find({ addedBy: userId }).sort({ createdAt: -1 })
+  return Song.find({ uploadedBy: userId, sourceType: 'youtube' }).sort({ createdAt: -1 })
 }
 
 export async function deleteYoutubeTrackForUser(trackId, userId) {
-  const track = await findOwnedDocument(YoutubeTrack, trackId, userId, {
-    label: 'YouTube track',
-    ownerField: 'addedBy',
-    notFoundCode: 'YOUTUBE_TRACK_NOT_FOUND',
-    forbiddenMessage: 'Not authorized to delete this YouTube track',
-  })
-
-  await track.deleteOne()
-  return { id: track._id.toString() }
+  return deleteUserSong(trackId, userId)
 }

@@ -38,8 +38,6 @@ export function PlaylistDetail() {
   const deletePlaylist = usePlaylistStore((state) => state.deletePlaylist)
   const addSong = usePlaylistStore((state) => state.addSong)
   const removeSong = usePlaylistStore((state) => state.removeSong)
-  const addYoutubeTrack = usePlaylistStore((state) => state.addYoutubeTrack)
-  const removeYoutubeTrack = usePlaylistStore((state) => state.removeYoutubeTrack)
 
   const allSongs = useSongStore((state) => state.songs)
   const fetchSongs = useSongStore((state) => state.fetchSongs)
@@ -70,26 +68,25 @@ export function PlaylistDetail() {
   }, [id, fetchPlaylist, fetchSongs, fetchYoutubeTracks, fetchFavorites, hasLoadedFavorites])
 
   const playlistItems = useMemo(() => {
-    const audioItems = (currentPlaylist?.songs || [])
-      .filter((song) => song && typeof song === 'object')
-      .map((song) => normalizePlayerTrack({ ...song, type: 'audio' }))
-    const youtubeItems = (currentPlaylist?.youtubeTracks || [])
-      .filter((track) => track && typeof track === 'object')
-      .map((track) => normalizePlayerTrack({ ...track, type: 'youtube' }))
-    return [...audioItems, ...youtubeItems]
+    const raw = [...(currentPlaylist?.songs || []), ...(currentPlaylist?.youtubeTracks || [])]
+    const seen = new Set()
+    return raw
+      .filter((item) => item && typeof item === 'object')
+      .map((item) => normalizePlayerTrack(item))
+      .filter((item) => {
+        if (!item?.id || seen.has(item.id)) return false
+        seen.add(item.id)
+        return true
+      })
   }, [currentPlaylist])
 
   const availableSongsToAdd = useMemo(() => {
-    const existingIds = new Set(
-      playlistItems.filter((item) => item.type === 'audio').map((s) => s._id),
-    )
-    return allSongs.filter((song) => !existingIds.has(song._id))
+    const existingIds = new Set(playlistItems.map((s) => s._id))
+    return allSongs.filter((song) => song.sourceType !== 'youtube' && !existingIds.has(song._id))
   }, [allSongs, playlistItems])
 
   const availableYoutubeToAdd = useMemo(() => {
-    const existingIds = new Set(
-      playlistItems.filter((item) => item.type === 'youtube').map((t) => t._id),
-    )
+    const existingIds = new Set(playlistItems.map((t) => t._id))
     return allYoutubeTracks.filter((track) => !existingIds.has(track._id))
   }, [allYoutubeTracks, playlistItems])
 
@@ -123,10 +120,10 @@ export function PlaylistDetail() {
   const handleAddYoutube = async (track) => {
     setBusyTrackId(track._id)
     try {
-      await addYoutubeTrack(id, track._id)
+      await addSong(id, track._id)
       toast.success('Added to playlist', track.title)
     } catch {
-      toast.error('Failed to add YouTube track', 'Please try again.')
+      toast.error('Failed to add track', 'Please try again.')
     } finally {
       setBusyTrackId(null)
     }
@@ -134,11 +131,7 @@ export function PlaylistDetail() {
 
   const handleRemoveItem = async (item) => {
     try {
-      if (item.type === 'youtube') {
-        await removeYoutubeTrack(id, item._id)
-      } else {
-        await removeSong(id, item._id)
-      }
+      await removeSong(id, item._id)
       toast.info('Removed from playlist', item.title)
     } catch {
       toast.error('Failed to remove track', 'Please try again.')

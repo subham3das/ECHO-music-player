@@ -10,8 +10,11 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import { createApp } from '../src/app.js'
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js'
 import { validateEnv } from '../src/config/env.js'
+import { Song } from '../src/models/Song.js'
 import { YoutubeTrack } from '../src/models/YoutubeTrack.js'
+import { migrateLegacyYoutubeTracksToSongs } from '../src/services/migrationService.js'
 import { saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
+import { proxyYoutubeAudioRangeStream } from '../src/services/youtubeStreamService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
@@ -142,7 +145,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(firstRes.status, 201)
     assert.equal(firstBody.data.type, 'single')
     assert.equal(firstBody.data.duplicate, false)
-    assert.equal(firstBody.data.track.sourceType, 'single')
+    assert.equal(firstBody.data.track.sourceType, 'youtube')
+    assert.equal(firstBody.data.track.importKind, 'single')
     assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
 
     const dupRes = await fetch(`${baseUrl}/youtube`, {
@@ -262,7 +266,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(importBody.data.addedCount, 2)
     assert.equal(importBody.data.skippedCount, 1)
     assert.equal(importBody.data.tracks.length, 2)
-    assert.equal(importBody.data.tracks[0].sourceType, 'playlist')
+    assert.equal(importBody.data.tracks[0].sourceType, 'youtube')
+    assert.equal(importBody.data.tracks[0].importKind, 'playlist')
     assert.equal(importBody.data.tracks[0].youtubePlaylistId, 'PL_ECHO_TEST_123')
     assert.equal(importBody.data.tracks[0].sourcePlaylistName, 'Late Night Coding Mix')
     assert.equal(importBody.data.tracks[0].duration, 255)
@@ -287,7 +292,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(reimportBody.data.skippedCount, 3)
     assert.equal(reimportBody.data.tracks.length, 0)
 
-    const ownerCount = await YoutubeTrack.countDocuments({ addedBy: ownerId })
+    const ownerCount = await Song.countDocuments({ uploadedBy: ownerId, sourceType: 'youtube' })
     assert.equal(ownerCount, 3)
   })
 
@@ -339,11 +344,96 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
 
     const types = new Set(libBody.data.tracks.map((t) => t.type))
     assert.equal(types.has('audio'), true)
-    assert.equal(types.has('youtube'), true)
+    const sources = new Set(libBody.data.tracks.map((t) => t.sourceType))
+    assert.equal(sources.has('upload'), true)
+    assert.equal(sources.has('youtube'), true)
 
     const playlistTrack = libBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
     assert.ok(playlistTrack)
-    assert.equal(playlistTrack.sourceType, 'playlist')
+    assert.equal(playlistTrack.sourceType, 'youtube')
+    assert.equal(playlistTrack.importKind, 'playlist')
     assert.equal(playlistTrack.sourcePlaylistName, 'Late Night Coding Mix')
+  })
+
+  it('migrates legacy YoutubeTrack documents into unified Song tracks and proxies Range stream', async () => {
+    const legacy = await YoutubeTrack.create({
+      title: 'Kesariya Official Video',
+      artist: 'Arijit Singh',
+      album: 'Brahmastra',
+      youtubeUrl: 'https://www.youtube.com/watch?v=BddP6PYo2gs',
+      youtubeId: 'BddP6PYo2gs',
+      thumbnail: 'https://i.ytimg.com/vi/BddP6PYo2gs/hqdefault.jpg',
+      sourceType: 'single',
+      addedBy: ownerId,
+    })
+
+    const migRes = await migrateLegacyYoutubeTracksToSongs()
+    assert.equal(migRes.migratedCount, 1)
+    assert.equal(await YoutubeTrack.countDocuments(), 0)
+
+    const migratedSong = await Song.findById(legacy._id)
+    assert.ok(migratedSong)
+    assert.equal(migratedSong.sourceType, 'youtube')
+    assert.equal(migratedSong.youtubeId, 'BddP6PYo2gs')
+
+    // Verify Range proxy forwarding directly with mocked upstream HTTPS stream
+    const mockReq = { headers: { range: 'bytes=0-4' } }
+    const chunks = []
+    let capturedStatus = null
+    let capturedHeaders = null
+    const mockRes = new EventEmitter()
+    mockRes.headersSent = false
+    mockRes.writeHead = (status, hdrs) => {
+      capturedStatus = status
+      capturedHeaders = hdrs
+      mockRes.headersSent = true
+    }
+    mockRes.write = (c) => {
+      chunks.push(Buffer.from(c))
+      return true
+    }
+    mockRes.end = () => {
+      mockRes.emit('finish')
+    }
+
+    https.request = (_url, _opts, cb) => {
+      const upstreamReq = new EventEmitter()
+      upstreamReq.destroyed = false
+      upstreamReq.destroy = () => {
+        upstreamReq.destroyed = true
+      }
+      upstreamReq.end = () => {
+        const upRes = new EventEmitter()
+        upRes.statusCode = 206
+        upRes.headers = {
+          'content-type': 'audio/mp4',
+          'content-range': 'bytes 0-4/100',
+          'content-length': '5',
+        }
+        upRes.pipe = (dest) => {
+          dest.write(Buffer.from('AUDIO'))
+          dest.end()
+        }
+        upRes.resume = () => {}
+        upRes.destroy = () => {}
+        cb(upRes)
+      }
+      return upstreamReq
+    }
+
+    await new Promise((resolve) => {
+      mockRes.on('finish', resolve)
+      proxyYoutubeAudioRangeStream(mockReq, mockRes, migratedSong, {
+        resolver: async () => ({
+          url: 'https://audio.example.com/stream.m4a',
+          mimeType: 'audio/mp4',
+          contentLength: 100,
+        }),
+      })
+    })
+
+    assert.equal(capturedStatus, 206)
+    assert.equal(capturedHeaders['Content-Range'], 'bytes 0-4/100')
+    assert.equal(Buffer.concat(chunks).toString('utf8'), 'AUDIO')
   })
 })

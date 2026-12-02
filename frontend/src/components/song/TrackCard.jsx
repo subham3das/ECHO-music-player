@@ -81,7 +81,8 @@ export function TrackCard({
   const toast = useToast()
 
   const trackId = track.id || track._id
-  const isYoutube = track.type === 'youtube' || Boolean(track.youtubeId)
+  const isYoutube =
+    track.sourceType === 'youtube' || track.type === 'youtube' || Boolean(track.youtubeId)
   const artwork = track.thumbnail || track.coverImage || ''
 
   const isLikedInStore = useFavoriteStore((state) =>

@@ -224,32 +224,34 @@ describe('Echo Frontend YouTube Playlist Import Integration', () => {
     const singleItem = unified.find((t) => t.youtubeId === 'dQw4w9WgXcQ')
     assert.equal(singleItem.title, 'Tu Keh De Toh')
     assert.equal(singleItem.artist, 'Anuv Jain')
-    const playlistItems = unified.filter((t) => t.sourceType === 'playlist')
+    const playlistItems = unified.filter((t) => t.importKind === 'playlist')
     assert.equal(playlistItems.length, 2)
 
-    // Playlist store + Player preserve parsed artist over channel
+    // Playlist store + Player preserve parsed artist over channel via unified addSong
     const pl = await usePlaylistStore.getState().createPlaylist({ name: 'Artist Check' })
-    const updatedPl = await usePlaylistStore.getState().addYoutubeTrack(pl._id, singleItem.id)
-    assert.equal(updatedPl.youtubeTracks[0].title, 'Tu Keh De Toh')
-    assert.equal(updatedPl.youtubeTracks[0].artist, 'Anuv Jain')
+    const updatedPl = await usePlaylistStore.getState().addSong(pl._id, singleItem.id)
+    assert.equal(updatedPl.songs[0].title, 'Tu Keh De Toh')
+    assert.equal(updatedPl.songs[0].artist, 'Anuv Jain')
 
-    // Player plays tracks sequentially in queue with correct title/artist
+    // Unified player runs all tracks identically
     usePlayerStore.getState().play(singleItem, playlistItems)
-    assert.equal(usePlayerStore.getState().trackType, 'youtube')
+    assert.equal(usePlayerStore.getState().trackType, 'audio')
+    assert.equal(usePlayerStore.getState().currentTrack.sourceType, 'youtube')
     assert.equal(usePlayerStore.getState().currentTrack.title, 'Tu Keh De Toh')
     assert.equal(usePlayerStore.getState().currentTrack.artist, 'Anuv Jain')
     assert.equal(usePlayerStore.getState().queue.length, 2)
 
     usePlayerStore.getState().next()
-    assert.equal(usePlayerStore.getState().trackType, 'youtube')
+    assert.equal(usePlayerStore.getState().trackType, 'audio')
     assert.equal(usePlayerStore.getState().currentTrack.id, playlistItems[0].id)
 
-    // Favorite heart works for YouTube tracks too
+    // Favorite heart works uniformly for imported tracks
     const liked = await useFavoriteStore.getState().toggleFavorite(singleItem)
     assert.equal(liked, true)
     assert.equal(useFavoriteStore.getState().isFavorite(singleItem.id), true)
     assert.equal(useFavoriteStore.getState().favorites[0].title, 'Tu Keh De Toh')
-    assert.equal(useFavoriteStore.getState().favorites[0].type, 'youtube')
+    assert.equal(useFavoriteStore.getState().favorites[0].type, 'audio')
+    assert.equal(useFavoriteStore.getState().favorites[0].sourceType, 'youtube')
 
     const unliked = await useFavoriteStore.getState().toggleFavorite(singleItem)
     assert.equal(unliked, false)

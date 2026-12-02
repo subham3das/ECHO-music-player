@@ -2,6 +2,7 @@ import { createApp } from './app.js'
 import { configureCloudinary } from './config/cloudinary.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 import { validateEnv } from './config/env.js'
+import { migrateLegacyYoutubeTracksToSongs } from './services/migrationService.js'
 import { logger } from './utils/logger.js'
 
 async function startServer() {
@@ -12,6 +13,7 @@ async function startServer() {
   }
 
   await connectDatabase(env.mongoUri)
+  await migrateLegacyYoutubeTracksToSongs()
 
   const app = createApp()
   const server = app.listen(env.port, () => {

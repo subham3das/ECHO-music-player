@@ -12,8 +12,9 @@ function normalizeFavoriteRow(row) {
     return {
       ...yt,
       id: yt._id || yt.id,
-      type: 'youtube',
-      artist: yt.artist || yt.channel || 'YouTube',
+      type: 'audio',
+      sourceType: 'youtube',
+      artist: yt.artist || yt.channel || 'Unknown Artist',
       thumbnail: yt.coverImage || yt.thumbnail || '',
       isFavorite: true,
     }
@@ -23,7 +24,8 @@ function normalizeFavoriteRow(row) {
   return {
     ...song,
     id: song._id || song.id,
-    type: song.type || (song.youtubeId ? 'youtube' : 'audio'),
+    type: 'audio',
+    sourceType: song.sourceType || (song.youtubeId ? 'youtube' : 'upload'),
     isFavorite: true,
   }
 }

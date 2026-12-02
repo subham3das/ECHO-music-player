@@ -9,7 +9,8 @@ function clamp(value, min, max) {
 
 export function normalizePlayerTrack(track) {
   if (!track) return null
-  const isYoutube =
+  const isYoutubeSource =
+    track.sourceType === 'youtube' ||
     track.type === 'youtube' ||
     track.trackType === 'youtube' ||
     Boolean(track.youtubeId)
@@ -19,11 +20,10 @@ export function normalizePlayerTrack(track) {
     ...track,
     id,
     _id: track._id || id,
-    type: isYoutube ? 'youtube' : 'audio',
+    type: 'audio',
+    sourceType: track.sourceType || (isYoutubeSource ? 'youtube' : 'upload'),
     title: track.title || 'Untitled Track',
-    artist: isYoutube
-      ? track.artist || track.channel || 'YouTube'
-      : track.artist || 'Unknown Artist',
+    artist: track.artist || track.channel || 'Unknown Artist',
     thumbnail: track.thumbnail || track.coverImage || '',
     coverImage: track.coverImage || track.thumbnail || '',
   }

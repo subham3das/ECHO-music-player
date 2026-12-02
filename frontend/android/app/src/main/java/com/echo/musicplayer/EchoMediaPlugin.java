@@ -1,23 +1,31 @@
 package com.echo.musicplayer;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -34,7 +42,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "EchoMedia")
+@CapacitorPlugin(
+    name = "EchoMedia",
+    permissions = {
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }),
+    }
+)
 public class EchoMediaPlugin extends Plugin {
     private static final Pattern URL_PATTERN = Pattern.compile("(https?://[^\\s]+)");
 
@@ -77,6 +90,75 @@ public class EchoMediaPlugin extends Plugin {
         EchoPlaybackService.setEventListener(null);
         uploadExecutor.shutdownNow();
         super.handleOnDestroy();
+    }
+
+    @PluginMethod
+    public void ensureNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            JSObject out = new JSObject();
+            out.put("granted", true);
+            call.resolve(out);
+            return;
+        }
+        boolean granted =
+            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+            JSObject out = new JSObject();
+            out.put("granted", true);
+            call.resolve(out);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "handleNotificationPermResult");
+    }
+
+    @PermissionCallback
+    private void handleNotificationPermResult(PluginCall call) {
+        boolean granted = getPermissionState("notifications") == PermissionState.GRANTED;
+        if (granted) {
+            EchoPlaybackService.dispatchRefreshNotification();
+        }
+        JSObject out = new JSObject();
+        out.put("granted", granted);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void isBatteryOptimizationIgnored(PluginCall call) {
+        JSObject out = new JSObject();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            out.put("supported", false);
+            out.put("ignoring", true);
+            call.resolve(out);
+            return;
+        }
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        boolean ignoring =
+            pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        Intent settingsIntent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        boolean supported = settingsIntent.resolveActivity(getContext().getPackageManager()) != null;
+        out.put("supported", supported);
+        out.put("ignoring", ignoring);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openBatteryOptimizationSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            intent = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getContext().getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Unable to open battery optimization settings.");
+        }
     }
 
     @PluginMethod

@@ -9,7 +9,6 @@ export function AddToPlaylistModal({ track, isOpen, onClose }) {
   const isLoading = usePlaylistStore((state) => state.isLoading)
   const fetchPlaylists = usePlaylistStore((state) => state.fetchPlaylists)
   const addSong = usePlaylistStore((state) => state.addSong)
-  const addYoutubeTrack = usePlaylistStore((state) => state.addYoutubeTrack)
   const toast = useToast()
 
   const [busyId, setBusyId] = useState(null)
@@ -23,14 +22,9 @@ export function AddToPlaylistModal({ track, isOpen, onClose }) {
   const handleAdd = async (playlist) => {
     if (!track || busyId) return
     const trackId = track.id || track._id
-    const isYoutube = track.type === 'youtube' || Boolean(track.youtubeId)
     setBusyId(playlist._id)
     try {
-      if (isYoutube) {
-        await addYoutubeTrack(playlist._id, trackId)
-      } else {
-        await addSong(playlist._id, trackId)
-      }
+      await addSong(playlist._id, trackId)
       toast.success('Added to playlist', `${track.title} → ${playlist.name}`)
       onClose()
     } catch {

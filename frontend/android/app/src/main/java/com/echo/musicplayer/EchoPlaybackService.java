@@ -204,6 +204,13 @@ public class EchoPlaybackService extends Service {
         context.stopService(new Intent(context, EchoPlaybackService.class));
     }
 
+    public static void dispatchRefreshNotification() {
+        EchoPlaybackService instance = activeInstance;
+        if (instance != null && !instance.currentTrackId.isEmpty()) {
+            instance.mainHandler.post(instance::updateNotification);
+        }
+    }
+
     private static void deliverServiceIntent(Context context, Intent intent) {
         if (activeInstance != null) {
             activeInstance.routeIntent(intent);

@@ -37,9 +37,51 @@ const songSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    thumbnail: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    sourceType: {
+      type: String,
+      enum: ['upload', 'youtube'],
+      default: 'upload',
+    },
+    youtubeId: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    youtubeUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    importKind: {
+      type: String,
+      enum: ['', 'single', 'playlist'],
+      default: '',
+    },
+    youtubePlaylistId: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    sourcePlaylistName: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [200, 'Playlist name cannot exceed 200 characters'],
+    },
     audioFile: {
       type: String,
-      required: [true, 'Audio file reference is required'],
+      required: [
+        function requireAudioForUpload() {
+          return this.sourceType !== 'youtube'
+        },
+        'Audio file reference is required',
+      ],
+      default: '',
       trim: true,
     },
     duration: {
@@ -81,5 +123,7 @@ songSchema.index({ title: 1 })
 songSchema.index({ artist: 1 })
 songSchema.index({ uploadedBy: 1 })
 songSchema.index({ uploadedBy: 1, title: 1, artist: 1 })
+songSchema.index({ uploadedBy: 1, youtubeId: 1 })
+songSchema.index({ uploadedBy: 1, sourceType: 1 })
 
 export const Song = mongoose.model('Song', songSchema)

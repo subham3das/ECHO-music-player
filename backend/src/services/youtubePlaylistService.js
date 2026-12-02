@@ -1,5 +1,5 @@
 import https from 'node:https'
-import { YoutubeTrack } from '../models/YoutubeTrack.js'
+import { Song } from '../models/Song.js'
 import { ApiError } from '../utils/ApiError.js'
 import { extractYoutubePlaylistId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
@@ -172,8 +172,8 @@ export async function importYoutubePlaylistForUser({
   const playlistId = extractYoutubePlaylistId(url)
   const { playlistName, videos } = await playlistFetcher(playlistId)
 
-  const existing = await YoutubeTrack.find({
-    addedBy: userId,
+  const existing = await Song.find({
+    uploadedBy: userId,
     youtubeId: { $in: videos.map((v) => v.youtubeId) },
   }).select('youtubeId')
 
@@ -186,22 +186,24 @@ export async function importYoutubePlaylistForUser({
         sourcePlaylistName: playlistName,
       })
       return {
-        ...video,
         title: meta.title,
         artist: meta.artist,
-        channel: meta.channel,
         album: meta.album,
         coverImage: meta.coverImage,
         thumbnail: meta.thumbnail,
-        duration: meta.duration,
-        sourceType: 'playlist',
+        sourceType: 'youtube',
+        importKind: 'playlist',
+        youtubeId: video.youtubeId,
+        youtubeUrl: video.youtubeUrl,
         youtubePlaylistId: playlistId,
         sourcePlaylistName: playlistName,
-        addedBy: userId,
+        duration: meta.duration,
+        mimeType: 'audio/mp4',
+        uploadedBy: userId,
       }
     })
 
-  const createdTracks = newDocs.length > 0 ? await YoutubeTrack.insertMany(newDocs) : []
+  const createdTracks = newDocs.length > 0 ? await Song.insertMany(newDocs) : []
 
   return {
     type: 'playlist',

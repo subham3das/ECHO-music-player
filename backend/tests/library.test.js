@@ -269,7 +269,7 @@ describe('Echo Playlists, Favorites, YouTube & History', () => {
     })
     const favYtListBody = await favYtList.json()
     assert.equal(favYtListBody.data.favorites.length, 1)
-    assert.equal(favYtListBody.data.favorites[0].youtubeTrack._id, youtubeTrackId)
+    assert.equal(favYtListBody.data.favorites[0].song._id, youtubeTrackId)
 
     const unfavYtRes = await fetch(`${baseUrl}/favorites/${youtubeTrackId}`, {
       method: 'DELETE',

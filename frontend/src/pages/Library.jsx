@@ -38,7 +38,6 @@ import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
-import { useYoutubeStore } from '../store/youtubeStore.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
@@ -231,19 +230,17 @@ function LibraryTrackRow({
               <ListMusic className="h-3.5 w-3.5 text-echo-primary" />
               <span>Add to Playlist</span>
             </button>
-            {track.type !== 'youtube' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onEdit(track)
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)]"
-              >
-                <Pencil className="h-3.5 w-3.5 text-echo-secondary" />
-                <span>Edit Details</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false)
+                onEdit(track)
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)]"
+            >
+              <Pencil className="h-3.5 w-3.5 text-echo-secondary" />
+              <span>Edit Details</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -271,7 +268,6 @@ export function Library() {
   const removeLibraryTrack = useLibraryStore((state) => state.removeTrack)
 
   const deleteSong = useSongStore((state) => state.deleteSong)
-  const deleteYoutubeTrack = useYoutubeStore((state) => state.deleteTrack)
   const favorites = useFavoriteStore((state) => state.favorites)
   const fetchFavorites = useFavoriteStore((state) => state.fetchFavorites)
   const hasLoadedFavorites = useFavoriteStore((state) => state.hasLoaded)
@@ -402,11 +398,7 @@ export function Library() {
     const id = trackToDelete.id || trackToDelete._id
     setIsDeleting(true)
     try {
-      if (trackToDelete.type === 'youtube') {
-        await deleteYoutubeTrack(id)
-      } else {
-        await deleteSong(id)
-      }
+      await deleteSong(id)
       removeLibraryTrack(id)
       removeFromQueue(id)
       if ((currentTrack?.id || currentTrack?._id) === id) {

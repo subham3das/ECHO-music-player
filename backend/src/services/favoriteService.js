@@ -1,6 +1,6 @@
 import { Favorite } from '../models/Favorite.js'
 import { Song } from '../models/Song.js'
-import { YoutubeTrack } from '../models/YoutubeTrack.js'
+import '../models/YoutubeTrack.js'
 import { ApiError } from '../utils/ApiError.js'
 import { assertValidObjectId } from '../utils/ownership.js'
 
@@ -19,7 +19,6 @@ async function ensurePartialFavoriteIndexes() {
     }
     indexesVerified = true
   } catch {
-    // Ignore if collection does not exist yet
     indexesVerified = true
   }
 }
@@ -29,30 +28,18 @@ export async function addFavoriteForUser(userId, itemId) {
   await ensurePartialFavoriteIndexes()
 
   const song = await Song.findById(itemId)
-  if (song) {
-    if (song.uploadedBy.toString() !== userId.toString()) {
-      throw new ApiError(403, 'Not authorized to favorite this song', 'FORBIDDEN')
-    }
-    return Favorite.findOneAndUpdate(
-      { user: userId, song: song._id },
-      { $setOnInsert: { user: userId, song: song._id } },
-      { upsert: true, new: true },
-    ).populate('song')
+  if (!song) {
+    throw new ApiError(404, 'Track not found', 'SONG_NOT_FOUND')
+  }
+  if (song.uploadedBy.toString() !== userId.toString()) {
+    throw new ApiError(403, 'Not authorized to favorite this song', 'FORBIDDEN')
   }
 
-  const youtubeTrack = await YoutubeTrack.findById(itemId)
-  if (youtubeTrack) {
-    if (youtubeTrack.addedBy.toString() !== userId.toString()) {
-      throw new ApiError(403, 'Not authorized to favorite this track', 'FORBIDDEN')
-    }
-    return Favorite.findOneAndUpdate(
-      { user: userId, youtubeTrack: youtubeTrack._id },
-      { $setOnInsert: { user: userId, youtubeTrack: youtubeTrack._id } },
-      { upsert: true, new: true },
-    ).populate('youtubeTrack')
-  }
-
-  throw new ApiError(404, 'Track not found', 'SONG_NOT_FOUND')
+  return Favorite.findOneAndUpdate(
+    { user: userId, song: song._id },
+    { $setOnInsert: { user: userId, song: song._id } },
+    { upsert: true, new: true },
+  ).populate('song')
 }
 
 export async function removeFavoriteForUser(userId, itemId) {

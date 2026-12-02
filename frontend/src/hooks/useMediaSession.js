@@ -20,7 +20,7 @@ export function useMediaSession() {
 
   const preDuckVolumeRef = useRef(null)
 
-  // Register Web MediaSession & native EchoMedia hardware actions (Audio tracks only on Android)
+  // Register Web MediaSession & native EchoMedia hardware actions for unified Echo playback
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
 
@@ -76,7 +76,6 @@ export function useMediaSession() {
     let pluginListenerPromise = null
     if (plugin) {
       pluginListenerPromise = plugin.addListener('mediaAction', (event) => {
-        if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
         handleAction(event?.action, event?.positionMs)
       })
     }
@@ -95,44 +94,48 @@ export function useMediaSession() {
     }
   }, [])
 
-  // Sync browser MediaSession metadata; NEVER send YouTube tracks to Android EchoPlaybackService
   useEffect(() => {
     if (typeof window === 'undefined') return
 
     const hasTrack = Boolean(currentTrack)
     const artworkUrl = resolveArtworkUrl(currentTrack)
     const title = currentTrack?.title || 'Echo'
-    const artist = currentTrack?.artist || currentTrack?.channel || 'Echo Music'
-    const album = currentTrack?.album || (currentTrack?.type === 'youtube' ? 'YouTube' : '')
+    const artist = currentTrack?.artist || currentTrack?.channel || 'Unknown Artist'
+    const album = currentTrack?.album || ''
     const durationSec = Number.isFinite(duration) && duration > 0 ? duration : 0
     const rawTime = usePlayerStore.getState().currentTime
     const positionSec = Number.isFinite(rawTime) && rawTime >= 0 ? rawTime : 0
 
     const mediaSession = window.navigator?.mediaSession
     if (mediaSession) {
-      if (hasTrack && typeof window.MediaMetadata === 'function') {
-        mediaSession.metadata = new window.MediaMetadata({
-          title,
-          artist,
-          album,
-          artwork: artworkUrl ? [{ src: artworkUrl }] : [],
-        })
-      }
-      mediaSession.playbackState = hasTrack ? (isPlaying ? 'playing' : 'paused') : 'none'
-      if (hasTrack && typeof mediaSession.setPositionState === 'function' && durationSec > 0) {
-        try {
-          mediaSession.setPositionState({
-            duration: durationSec,
-            playbackRate: isPlaying ? 1 : 0,
-            position: Math.min(positionSec, durationSec),
+      if (!hasTrack) {
+        mediaSession.metadata = null
+        mediaSession.playbackState = 'none'
+      } else {
+        if (typeof window.MediaMetadata === 'function') {
+          mediaSession.metadata = new window.MediaMetadata({
+            title,
+            artist,
+            album,
+            artwork: artworkUrl ? [{ src: artworkUrl }] : [],
           })
-        } catch {
-          // Ignore invalid position state
+        }
+        mediaSession.playbackState = isPlaying ? 'playing' : 'paused'
+        if (typeof mediaSession.setPositionState === 'function' && durationSec > 0) {
+          try {
+            mediaSession.setPositionState({
+              duration: durationSec,
+              playbackRate: isPlaying ? 1 : 0,
+              position: Math.min(positionSec, durationSec),
+            })
+          } catch {
+            // Ignore invalid position state
+          }
         }
       }
     }
 
-    if (isNativeAndroid() && (!hasTrack || currentTrack.type !== 'audio')) {
+    if (isNativeAndroid() && !hasTrack) {
       getEchoMediaPlugin()?.stopService().catch(() => {})
     }
   }, [currentTrack, isPlaying, duration])

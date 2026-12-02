@@ -9,6 +9,7 @@ import {
   updateSongForUser,
 } from '../services/songService.js'
 import { createFileStream } from '../services/storageService.js'
+import { proxyYoutubeAudioRangeStream } from '../services/youtubeStreamService.js'
 import { sendResponse } from '../utils/apiResponse.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
@@ -123,6 +124,11 @@ export const getSongById = asyncHandler(async (req, res) => {
 
 export const streamSong = asyncHandler(async (req, res) => {
   const { song, filePath, size } = await getSongStreamData(req.params.id, req.user._id)
+  if (song.sourceType === 'youtube') {
+    await proxyYoutubeAudioRangeStream(req, res, song)
+    return
+  }
+
   const contentType = song.mimeType || 'audio/mpeg'
   const rangeHeader = req.headers.range
 

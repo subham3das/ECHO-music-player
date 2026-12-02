@@ -108,20 +108,21 @@ describe('Echo Unified Library & Mixed Queue Integration', () => {
     const libraryTracks = await useLibraryStore.getState().fetchLibrary()
     assert.equal(libraryTracks.length, 3)
 
-    const types = new Set(libraryTracks.map((t) => t.type))
-    assert.equal(types.has('audio'), true)
-    assert.equal(types.has('youtube'), true)
+    const sources = new Set(libraryTracks.map((t) => t.sourceType))
+    assert.equal(sources.has('upload'), true)
+    assert.equal(sources.has('youtube'), true)
 
     // Verify search & artist filter work across unified library
     const ytFiltered = await useLibraryStore.getState().fetchLibrary({ search: 'Midnight' })
     assert.equal(ytFiltered.length, 1)
-    assert.equal(ytFiltered[0].type, 'youtube')
+    assert.equal(ytFiltered[0].type, 'audio')
+    assert.equal(ytFiltered[0].sourceType, 'youtube')
 
     const artistFiltered = await useLibraryStore.getState().fetchLibrary({ artist: 'Echo Band' })
     assert.equal(artistFiltered.length, 2)
     assert.equal(artistFiltered.every((t) => t.type === 'audio'), true)
 
-    // Verify queue playback order: Local (songA) -> YouTube (ytB) -> Local (songC)
+    // Verify unified queue playback order: Upload (songA) -> YouTube (ytB) -> Upload (songC)
     const allUnified = await useLibraryStore.getState().fetchLibrary()
     const itemA = allUnified.find((t) => t.id === songA._id)
     const itemB = allUnified.find((t) => t.id === ytB._id)
@@ -133,7 +134,8 @@ describe('Echo Unified Library & Mixed Queue Integration', () => {
     assert.equal(usePlayerStore.getState().queue.length, 2)
 
     usePlayerStore.getState().next()
-    assert.equal(usePlayerStore.getState().trackType, 'youtube')
+    assert.equal(usePlayerStore.getState().trackType, 'audio')
+    assert.equal(usePlayerStore.getState().currentTrack.sourceType, 'youtube')
     assert.equal(usePlayerStore.getState().currentTrack.id, ytB._id)
 
     usePlayerStore.getState().next()

@@ -125,25 +125,25 @@ describe('Echo YouTube Library, Mixed Queue, Playlists & Settings Integration', 
 
     usePlayerStore.getState().addToQueue(ytTrack)
     assert.equal(usePlayerStore.getState().queue.length, 1)
-    assert.equal(usePlayerStore.getState().queue[0].type, 'youtube')
+    assert.equal(usePlayerStore.getState().queue[0].type, 'audio')
+    assert.equal(usePlayerStore.getState().queue[0].sourceType, 'youtube')
 
     usePlayerStore.getState().next()
     const activeYt = usePlayerStore.getState().currentTrack
-    assert.equal(usePlayerStore.getState().trackType, 'youtube')
-    assert.equal(activeYt.type, 'youtube')
+    assert.equal(usePlayerStore.getState().trackType, 'audio')
+    assert.equal(activeYt.type, 'audio')
+    assert.equal(activeYt.sourceType, 'youtube')
     assert.equal(activeYt.id, ytTrack._id)
     assert.equal(activeYt.artist, 'Echo Live')
     assert.ok(activeYt.thumbnail.includes('dQw4w9WgXcQ'))
 
-    // Playlist support for both uploaded song & YouTube track
+    // Unified playlist support for both uploaded song & YouTube imported track
     const playlist = await usePlaylistStore.getState().createPlaylist({ name: 'Hybrid Mix' })
     await usePlaylistStore.getState().addSong(playlist._id, audioSong._id)
-    const withBoth = await usePlaylistStore.getState().addYoutubeTrack(playlist._id, ytTrack._id)
-    assert.equal(withBoth.songs.length, 1)
-    assert.equal(withBoth.youtubeTracks.length, 1)
+    const withBoth = await usePlaylistStore.getState().addSong(playlist._id, ytTrack._id)
+    assert.equal(withBoth.songs.length, 2)
 
-    const afterYtRemove = await usePlaylistStore.getState().removeYoutubeTrack(playlist._id, ytTrack._id)
-    assert.equal(afterYtRemove.youtubeTracks.length, 0)
+    const afterYtRemove = await usePlaylistStore.getState().removeSong(playlist._id, ytTrack._id)
     assert.equal(afterYtRemove.songs.length, 1)
 
     // Settings preferences

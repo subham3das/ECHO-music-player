@@ -3,11 +3,11 @@ import { useAudioPlayer } from '../../hooks/useAudioPlayer'
 import { useMediaSession } from '../../hooks/useMediaSession'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
+import { BackgroundPermissionPrompt } from './BackgroundPermissionPrompt'
 import { ExpandedPlayer } from './ExpandedPlayer'
 import { FloatingPlayer } from './FloatingPlayer'
 import { MiniPlayer } from './MiniPlayer'
 import { Queue } from './Queue'
-import { YoutubePlayer } from './YoutubePlayer'
 
 function isEditableTarget(target) {
   if (!target) return false
@@ -58,11 +58,11 @@ export function PlayerProvider({ children }) {
   return (
     <>
       {children}
-      <YoutubePlayer />
       <FloatingPlayer />
       <MiniPlayer />
       <ExpandedPlayer />
       <Queue />
+      <BackgroundPermissionPrompt />
     </>
   )
 }

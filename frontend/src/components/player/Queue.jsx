@@ -198,7 +198,7 @@ export function Queue() {
                                     <p className="truncate text-xs font-medium text-echo-text">
                                       {track.title}
                                     </p>
-                                    {track.type === 'youtube' && (
+                                    {(track.sourceType === 'youtube' || Boolean(track.youtubeId)) && (
                                       <span className="shrink-0 rounded bg-echo-highlight/15 px-1 py-0.5 text-[9px] font-medium text-echo-highlight">
                                         YT
                                       </span>
@@ -266,7 +266,7 @@ export function Queue() {
                               <p className="truncate text-sm font-medium text-echo-text">
                                 {track.title}
                               </p>
-                              {track.type === 'youtube' && (
+                              {(track.sourceType === 'youtube' || Boolean(track.youtubeId)) && (
                                 <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
                                   YT
                                 </span>

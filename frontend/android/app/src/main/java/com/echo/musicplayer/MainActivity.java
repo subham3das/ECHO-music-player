@@ -1,34 +1,24 @@
 package com.echo.musicplayer;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
-import java.util.ArrayList;
-import java.util.List;
 
 public class MainActivity extends BridgeActivity {
-    private static final int REQ_RUNTIME_PERMISSIONS = 4001;
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(EchoMediaPlugin.class);
         super.onCreate(savedInstanceState);
         configureWebViewForMedia();
         applySystemBarInsets();
-        requestRuntimePermissionsIfNeeded();
         EchoMediaPlugin.handleExternalIntent(this, getIntent());
     }
 
@@ -64,37 +54,5 @@ public class MainActivity extends BridgeActivity {
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(content);
-    }
-
-    private void requestRuntimePermissionsIfNeeded() {
-        List<String> needed = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS);
-            }
-            if (
-                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                needed.add(Manifest.permission.READ_MEDIA_AUDIO);
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (
-                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                needed.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-            }
-        }
-        if (!needed.isEmpty()) {
-            ActivityCompat.requestPermissions(
-                this,
-                needed.toArray(new String[0]),
-                REQ_RUNTIME_PERMISSIONS
-            );
-        }
     }
 }
