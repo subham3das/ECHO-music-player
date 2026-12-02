@@ -4,14 +4,19 @@ import { Link } from 'react-router-dom'
 import { FavoriteButton } from '../components/common/FavoriteButton'
 import { LibraryButton } from '../components/common/LibraryButton'
 import { TrackCover } from '../components/common/TrackCover'
+import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
+import { EditSongModal } from '../components/song/EditSongModal'
+import { TrackCard } from '../components/song/TrackCard'
 import { Button, Card, ErrorMessage, Input, PageHeader, Skeleton, Tabs } from '../components/ui'
 import { ROUTES } from '../constants/routes'
+import { useToast } from '../hooks/useToast'
 import * as songService from '../services/songService.js'
 import * as youtubeService from '../services/youtubeService.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback.js'
 
 const SOURCE_TABS = [
   { label: '🎵 Echo Library', value: 'uploaded' },
@@ -111,76 +116,6 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
   )
 }
 
-function YoutubePickCard({ track, isSelected, isPlaying, onPlay }) {
-  const id = track.id || track._id
-  const sharerName = track.sharedBy?.name || 'Echo Member'
-
-  return (
-    <Card
-      variant="glass"
-      className={cn(
-        'flex flex-col justify-between gap-3 p-4 transition-colors hover:border-echo-text/20',
-        isSelected && 'border-echo-highlight/50 bg-echo-highlight/10',
-      )}
-    >
-      <div className="flex items-start gap-3.5">
-        <Link
-          to={`${ROUTES.SONG_DETAIL}/${id}`}
-          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border"
-        >
-          <TrackCover track={track} iconClassName="h-6 w-6" />
-        </Link>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <Link
-              to={`${ROUTES.SONG_DETAIL}/${id}`}
-              className={cn(
-                'truncate text-sm font-semibold hover:underline',
-                isSelected ? 'text-echo-highlight' : 'text-echo-text',
-              )}
-            >
-              {track.title}
-            </Link>
-            <span className="shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
-              ▶ YouTube
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-xs font-medium text-echo-text/85">
-            {track.artist || 'Unknown Artist'}
-          </p>
-          <p className="mt-1 truncate text-[11px] text-echo-muted">
-            Shared by: <span className="font-medium text-echo-text/90">{sharerName}</span>
-          </p>
-          <p className="mt-1 text-[11px] leading-snug text-echo-muted/85">
-            This song is from YouTube and requires the YouTube player. Background playback is not supported.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-echo-border pt-3">
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => onPlay(track)}
-          leftIcon={
-            isSelected && isPlaying ? (
-              <Pause className="h-3.5 w-3.5" />
-            ) : (
-              <Play className="ml-0.5 h-3.5 w-3.5" />
-            )
-          }
-          className="flex-1"
-        >
-          {isSelected && isPlaying ? 'Pause' : 'Play in app'}
-        </Button>
-
-        <FavoriteButton track={track} size="md" />
-      </div>
-    </Card>
-  )
-}
-
 export function Browse() {
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
 
@@ -188,13 +123,18 @@ export function Browse() {
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const playTrack = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
+  const addToQueue = usePlayerStore((state) => state.addToQueue)
+  const playNext = usePlayerStore((state) => state.playNext)
+  const toast = useToast()
 
   const [sourceTab, setSourceTab] = useState('uploaded')
   const [section, setSection] = useState('all')
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [youtubePicks, setYoutubePicks] = useState([])
+  const [youtubeFeed, setYoutubeFeed] = useState({ recentlyShared: [], trending: [] })
+  const [trackForPlaylist, setTrackForPlaylist] = useState(null)
+  const [songToEdit, setSongToEdit] = useState(null)
   const [feeds, setFeeds] = useState({
     recentlyUploaded: [],
     trending: [],
@@ -207,11 +147,14 @@ export function Browse() {
     setError(null)
     try {
       if (sourceTab === 'youtube') {
-        const tracks = await youtubeService.browseYoutubePicks({
+        const data = await youtubeService.browseYoutubeFeed({
           search: search.trim() || undefined,
           limit: 40,
         })
-        setYoutubePicks(tracks || [])
+        setYoutubeFeed({
+          recentlyShared: data.recentlyShared || data.tracks || [],
+          trending: data.trending || [],
+        })
         return
       }
 
@@ -356,25 +299,58 @@ export function Browse() {
           <Skeleton className="h-36 w-full hidden lg:block" />
         </div>
       ) : sourceTab === 'youtube' ? (
-        youtubePicks.length > 0 ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Video className="h-4 w-4 text-echo-highlight" />
-              <h2 className="text-lg font-semibold text-echo-text">Community Links · YouTube Picks</h2>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {youtubePicks.map((track) => {
-                const id = track.id || track._id
-                return (
-                  <YoutubePickCard
-                    key={`yt-pick-${id}`}
-                    track={track}
-                    isSelected={(currentTrack?.id || currentTrack?._id) === id}
-                    isPlaying={isPlaying}
-                    onPlay={(item) => handlePlay(item, youtubePicks)}
-                  />
-                )
-              })}
+        youtubeFeed.recentlyShared.length > 0 ? (
+          <div className="space-y-8">
+            {youtubeFeed.trending.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-echo-highlight" />
+                  <h2 className="text-lg font-semibold text-echo-text">Trending YouTube Links</h2>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {youtubeFeed.trending.slice(0, 6).map((track) => {
+                    const id = track.id || track._id
+                    return (
+                      <TrackCard
+                        key={`yt-browse-trending-${id}`}
+                        track={track}
+                        isSelected={(currentTrack?.id || currentTrack?._id) === id}
+                        isPlaying={isPlaying}
+                        onPlay={(item) => handlePlay(item, youtubeFeed.trending)}
+                        onAddToQueue={(item) => enqueueTrackWithFeedback(toast, addToQueue, item, 'queue')}
+                        onPlayNext={(item) => enqueueTrackWithFeedback(toast, playNext, item, 'next')}
+                        onAddToPlaylist={setTrackForPlaylist}
+                        onEdit={setSongToEdit}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Video className="h-4 w-4 text-echo-highlight" />
+                <h2 className="text-lg font-semibold text-echo-text">Recently Shared YouTube Links</h2>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {youtubeFeed.recentlyShared.map((track) => {
+                  const id = track.id || track._id
+                  return (
+                    <TrackCard
+                      key={`yt-browse-recent-${id}`}
+                      track={track}
+                      isSelected={(currentTrack?.id || currentTrack?._id) === id}
+                      isPlaying={isPlaying}
+                      onPlay={(item) => handlePlay(item, youtubeFeed.recentlyShared)}
+                      onAddToQueue={(item) => enqueueTrackWithFeedback(toast, addToQueue, item, 'queue')}
+                      onPlayNext={(item) => enqueueTrackWithFeedback(toast, playNext, item, 'next')}
+                      onAddToPlaylist={setTrackForPlaylist}
+                      onEdit={setSongToEdit}
+                    />
+                  )
+                })}
+              </div>
             </div>
           </div>
         ) : (
@@ -440,6 +416,19 @@ export function Browse() {
           <p className="text-sm text-echo-muted">No matching songs in this category.</p>
         </Card>
       )}
+
+      <AddToPlaylistModal
+        track={trackForPlaylist}
+        isOpen={Boolean(trackForPlaylist)}
+        onClose={() => setTrackForPlaylist(null)}
+      />
+
+      <EditSongModal
+        song={songToEdit}
+        isOpen={Boolean(songToEdit)}
+        onClose={() => setSongToEdit(null)}
+        onSuccess={() => loadBrowse()}
+      />
     </section>
   )
 }

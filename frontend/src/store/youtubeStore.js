@@ -73,6 +73,21 @@ export const useYoutubeStore = create((set, get) => ({
     }
   },
 
+  updateTrack: (song) =>
+    set((state) => {
+      const targetId = song?._id || song?.id
+      if (!targetId) return state
+      return {
+        tracks: state.tracks.map((item) =>
+          (item._id || item.id) === targetId ? { ...item, ...song } : item,
+        ),
+        currentYoutubeTrack:
+          (state.currentYoutubeTrack?._id || state.currentYoutubeTrack?.id) === targetId
+            ? { ...state.currentYoutubeTrack, ...song }
+            : state.currentYoutubeTrack,
+      }
+    }),
+
   deleteTrack: async (id) => {
     set({ error: null })
     try {

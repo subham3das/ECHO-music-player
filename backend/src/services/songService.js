@@ -8,9 +8,10 @@ import { Song } from '../models/Song.js'
 import { User } from '../models/User.js'
 import { ApiError } from '../utils/ApiError.js'
 import {
+  canUserModifySong,
   canUserReadSong,
   getAddedByCountMap,
-  isSongUploader,
+  isExternalSongDoc,
   serializeSong,
 } from '../utils/songPresenter.js'
 import { computeContributorScore, computeUploaderBadges } from '../utils/uploaderBadges.js'
@@ -264,13 +265,15 @@ export async function createUploadedSong({
 export async function updateSongForUser({
   songId,
   userId,
+  userRole = 'user',
   updates = {},
   coverFile,
   removeCover = false,
 }) {
   try {
     validateCoverSize(coverFile)
-    const song = await getSongForUser(songId, userId, { requireOwner: true })
+    const song = await getSongForUser(songId, userId, { requireOwner: true, userRole })
+    const isExternal = isExternalSongDoc(song)
 
     const nextTitle =
       updates.title !== undefined && String(updates.title).trim()
@@ -281,10 +284,11 @@ export async function updateSongForUser({
         ? String(updates.artist).trim() || 'Unknown Artist'
         : song.artist
 
-    if (nextTitle !== song.title || nextArtist !== song.artist) {
+    if (!isExternal && (nextTitle !== song.title || nextArtist !== song.artist)) {
       const duplicate = await Song.findOne({
         _id: { $ne: song._id },
         uploadedBy: userId,
+        sourceType: UPLOADED_SOURCE_TYPES,
         title: new RegExp(`^${escapeRegex(nextTitle)}$`, 'i'),
         artist: new RegExp(`^${escapeRegex(nextArtist)}$`, 'i'),
       })
@@ -295,10 +299,12 @@ export async function updateSongForUser({
 
     song.title = nextTitle
     song.artist = nextArtist
-    if (song.sourceType !== 'youtube' && song.sourceType !== 'external') {
+    if (!isExternal) {
       const nextQuality = evaluateMetadataQuality({ title: nextTitle, artist: nextArtist })
       song.metadataQuality = nextQuality.approved ? 'approved' : 'needs_metadata'
       song.visibility = nextQuality.approved ? 'global' : 'private'
+    } else {
+      song.visibility = 'global'
     }
     if (updates.album !== undefined) {
       song.album = String(updates.album).trim() || 'Unknown Album'
@@ -342,7 +348,10 @@ export async function updateSongForUser({
       await deleteCoverArtwork(previousCover).catch(() => {})
     }
 
-    await song.populate('uploadedBy', 'name avatar')
+    await song.populate([
+      { path: 'uploadedBy', select: 'name avatar' },
+      { path: 'sharedBy', select: 'name avatar' },
+    ])
     return serializeSong(song)
   } catch (error) {
     if (coverFile?.filename) {
@@ -390,7 +399,11 @@ export async function listUserSongs({ userId, search, artist, page = 1, limit = 
   }
 }
 
-export async function getSongForUser(songId, userId, { requireOwner = false } = {}) {
+export async function getSongForUser(
+  songId,
+  userId,
+  { requireOwner = false, userRole = 'user' } = {},
+) {
   if (!mongoose.isValidObjectId(songId)) {
     throw new ApiError(400, 'Invalid song ID', 'INVALID_ID')
   }
@@ -403,7 +416,7 @@ export async function getSongForUser(songId, userId, { requireOwner = false } = 
   }
 
   const allowed = requireOwner
-    ? isSongUploader(song, userId)
+    ? canUserModifySong(song, userId, userRole)
     : canUserReadSong(song, userId)
 
   if (!allowed) {
@@ -984,8 +997,8 @@ export async function getSongCoverData(filename) {
   return getCoverFilePath(filename)
 }
 
-export async function deleteUserSong(songId, userId) {
-  const song = await getSongForUser(songId, userId, { requireOwner: true })
+export async function deleteUserSong(songId, userId, userRole = 'user') {
+  const song = await getSongForUser(songId, userId, { requireOwner: true, userRole })
   const isEchoUpload = song.sourceType !== 'youtube' && song.sourceType !== 'external'
   if (song.audioKey) {
     await deleteB2File(song.audioKey)

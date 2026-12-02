@@ -69,6 +69,7 @@ export const updateSong = asyncHandler(async (req, res) => {
   const song = await updateSongForUser({
     songId: req.params.id,
     userId: req.user._id,
+    userRole: req.user.role,
     updates: req.body || {},
     coverFile: req.file,
     removeCover: req.body?.removeCover,
@@ -261,7 +262,7 @@ export const streamSong = asyncHandler(async (req, res) => {
 })
 
 export const deleteSong = asyncHandler(async (req, res) => {
-  const result = await deleteUserSong(req.params.id, req.user._id)
+  const result = await deleteUserSong(req.params.id, req.user._id, req.user.role)
 
   return sendResponse(res, {
     statusCode: 200,

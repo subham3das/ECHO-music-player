@@ -108,6 +108,8 @@ export function TrackCard({
     : ''
   const ownerId = isYoutube ? sharerId || track.uploadedBy : uploaderId
   const isOwner = Boolean(user?.id && ownerId && String(ownerId) === String(user.id))
+  const isAdmin = user?.role === 'admin'
+  const canModify = isYoutube ? isOwner || isAdmin : isOwner
   const resolvedInLibrary = inLibrary !== undefined ? inLibrary : Boolean(track.inLibrary)
 
   const isLikedInStore = useFavoriteStore((state) =>
@@ -364,7 +366,7 @@ export function TrackCard({
                       Add to Playlist
                     </button>
                   )}
-                  {onEdit && !isYoutube && isOwner && (
+                  {onEdit && canModify && (
                     <button
                       type="button"
                       onClick={() => {
@@ -390,7 +392,7 @@ export function TrackCard({
                       Remove from playlist
                     </button>
                   )}
-                  {onDelete && isOwner && (
+                  {onDelete && canModify && (
                     <button
                       type="button"
                       onClick={() => {

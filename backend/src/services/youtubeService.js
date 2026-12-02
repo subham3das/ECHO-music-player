@@ -1,4 +1,5 @@
 import https from 'node:https'
+import { ListeningHistory } from '../models/ListeningHistory.js'
 import { Song } from '../models/Song.js'
 import { serializeSong } from '../utils/songPresenter.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
@@ -6,8 +7,24 @@ import { extractYoutubeMetadata } from './metadataService.js'
 import { deleteUserSong } from './songService.js'
 import { importYoutubePlaylistForUser } from './youtubePlaylistService.js'
 
+const EXTERNAL_SOURCE_TYPES = { $in: ['external', 'youtube'] }
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function dedupeYoutubeDocsPreserveFirst(docs = [], limit = Infinity) {
+  const seen = new Set()
+  const out = []
+  for (const doc of docs) {
+    if (!doc?._id) continue
+    const key = doc.youtubeId || doc._id.toString()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(doc)
+    if (out.length >= limit) break
+  }
+  return out
 }
 
 function fetchSingleVideoOembed(youtubeId) {
@@ -70,7 +87,8 @@ export async function saveYoutubeTrackForUser({
 
   const youtubeId = detected.videoId || extractYoutubeId(targetUrl)
 
-  const existing = await Song.findOne({ uploadedBy: userId, youtubeId })
+  const existing = await Song.findOne({ sourceType: EXTERNAL_SOURCE_TYPES, youtubeId })
+    .sort({ createdAt: 1 })
     .populate('sharedBy', 'name avatar')
     .populate('uploadedBy', 'name avatar')
   if (existing) {
@@ -128,45 +146,63 @@ export async function saveYoutubeTrackForUser({
   }
 }
 
-export async function listYoutubeTracksForUser(userId) {
-  const tracks = await Song.find({
-    sourceType: { $in: ['external', 'youtube'] },
-    $or: [{ sharedBy: userId }, { uploadedBy: userId }],
-  })
+export async function listYoutubeTracksForUser() {
+  const docs = await Song.find({ sourceType: EXTERNAL_SOURCE_TYPES })
     .populate('sharedBy', 'name avatar')
     .populate('uploadedBy', 'name avatar')
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: 1 })
 
-  return tracks.map((track) => serializeSong(track))
+  // Preserve earliest sharedBy contributor if legacy per-user duplicates exist, then display newest first.
+  const uniqueDocs = dedupeYoutubeDocsPreserveFirst(docs).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  )
+
+  return uniqueDocs.map((track) => serializeSong(track))
 }
 
 export async function browseYoutubePicks({ search = '', limit = 30 } = {}) {
   const safeLimit = Math.min(60, Math.max(1, Number.parseInt(limit, 10) || 30))
-  const filter = { sourceType: { $in: ['external', 'youtube'] } }
+  const filter = { sourceType: EXTERNAL_SOURCE_TYPES }
   if (search?.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
     filter.$or = [{ title: regex }, { artist: regex }, { album: regex }]
   }
 
-  const docs = await Song.find(filter)
-    .populate('sharedBy', 'name avatar')
-    .populate('uploadedBy', 'name avatar')
-    .sort({ createdAt: -1 })
-    .limit(safeLimit * 2)
+  const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+  const [docs, recentStats] = await Promise.all([
+    Song.find(filter)
+      .populate('sharedBy', 'name avatar')
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: 1 }),
+    ListeningHistory.aggregate([
+      { $match: { playedAt: { $gte: since } } },
+      { $group: { _id: '$song', recentPlays: { $sum: 1 } } },
+    ]),
+  ])
 
-  const seenYoutubeIds = new Set()
-  const uniqueDocs = []
-  for (const doc of docs) {
-    const key = doc.youtubeId || doc._id.toString()
-    if (seenYoutubeIds.has(key)) continue
-    seenYoutubeIds.add(key)
-    uniqueDocs.push(doc)
-    if (uniqueDocs.length >= safeLimit) break
+  const recentWeight = new Map(recentStats.map((row) => [row._id.toString(), row.recentPlays]))
+  const uniqueDocs = dedupeYoutubeDocsPreserveFirst(docs)
+
+  const recentlySharedDocs = [...uniqueDocs]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, safeLimit)
+
+  const trendingDocs = [...uniqueDocs]
+    .sort((a, b) => {
+      const scoreA = (recentWeight.get(a._id.toString()) || 0) * 3 + (a.playCount || 0)
+      const scoreB = (recentWeight.get(b._id.toString()) || 0) * 3 + (b.playCount || 0)
+      if (scoreB !== scoreA) return scoreB - scoreA
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    })
+    .slice(0, safeLimit)
+
+  return {
+    tracks: recentlySharedDocs.map((doc) => serializeSong(doc)),
+    recentlyShared: recentlySharedDocs.map((doc) => serializeSong(doc)),
+    trending: trendingDocs.map((doc) => serializeSong(doc)),
   }
-
-  return uniqueDocs.map((doc) => serializeSong(doc))
 }
 
-export async function deleteYoutubeTrackForUser(trackId, userId) {
-  return deleteUserSong(trackId, userId)
+export async function deleteYoutubeTrackForUser(trackId, userId, userRole = 'user') {
+  return deleteUserSong(trackId, userId, userRole)
 }

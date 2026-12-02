@@ -174,7 +174,7 @@ export async function importYoutubePlaylistForUser({
   const { playlistName, videos } = await playlistFetcher(playlistId)
 
   const existing = await Song.find({
-    uploadedBy: userId,
+    sourceType: { $in: ['external', 'youtube'] },
     youtubeId: { $in: videos.map((v) => v.youtubeId) },
   }).select('youtubeId')
 

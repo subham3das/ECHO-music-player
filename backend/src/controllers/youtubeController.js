@@ -39,7 +39,7 @@ export const getTracks = asyncHandler(async (req, res) => {
 })
 
 export const browseTracks = asyncHandler(async (req, res) => {
-  const tracks = await browseYoutubePicks({
+  const result = await browseYoutubePicks({
     search: req.query.search || '',
     limit: req.query.limit,
   })
@@ -47,12 +47,12 @@ export const browseTracks = asyncHandler(async (req, res) => {
   return sendResponse(res, {
     statusCode: 200,
     message: 'YouTube Picks fetched successfully',
-    data: { tracks },
+    data: result,
   })
 })
 
 export const deleteTrack = asyncHandler(async (req, res) => {
-  const result = await deleteYoutubeTrackForUser(req.params.id, req.user._id)
+  const result = await deleteYoutubeTrackForUser(req.params.id, req.user._id, req.user.role)
 
   return sendResponse(res, {
     statusCode: 200,

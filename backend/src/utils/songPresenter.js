@@ -9,8 +9,22 @@ function extractUserId(ref) {
   return ref.toString()
 }
 
+export function isExternalSongDoc(song) {
+  if (!song) return false
+  return (
+    song.sourceType === 'external' ||
+    song.sourceType === 'youtube' ||
+    Boolean(song.youtubeId) ||
+    Boolean(song.externalUrl)
+  )
+}
+
 export function extractUploadedById(song) {
   return extractUserId(song?.uploadedBy)
+}
+
+export function extractSharedById(song) {
+  return extractUserId(song?.sharedBy) || extractUploadedById(song)
 }
 
 export function isSongUploader(song, userId) {
@@ -18,16 +32,19 @@ export function isSongUploader(song, userId) {
   return extractUploadedById(song) === userId.toString()
 }
 
+export function canUserModifySong(song, userId, userRole = 'user') {
+  if (!song || !userId) return false
+  if (isExternalSongDoc(song)) {
+    return extractSharedById(song) === userId.toString() || userRole === 'admin'
+  }
+  return isSongUploader(song, userId)
+}
+
 export function canUserReadSong(song, userId) {
   if (!song) return false
   if (isSongUploader(song, userId)) return true
   if (extractUserId(song.sharedBy) === userId?.toString()) return true
-  const isExternal =
-    song.sourceType === 'external' ||
-    song.sourceType === 'youtube' ||
-    Boolean(song.youtubeId) ||
-    Boolean(song.externalUrl)
-  if (isExternal) return true
+  if (isExternalSongDoc(song)) return true
   const visibility = song.visibility || 'global'
   return visibility === 'global'
 }

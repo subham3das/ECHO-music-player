@@ -10,6 +10,11 @@ export async function browseYoutubePicks(params = {}) {
   return response.data.data.tracks
 }
 
+export async function browseYoutubeFeed(params = {}) {
+  const response = await api.get('/youtube/browse', { params })
+  return response.data.data
+}
+
 export async function saveYoutubeTrack(payload) {
   const body = {
     ...(payload.url || payload.youtubeUrl

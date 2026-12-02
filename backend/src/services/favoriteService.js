@@ -1,6 +1,6 @@
 import { Favorite } from '../models/Favorite.js'
 import { Song } from '../models/Song.js'
-import '../models/YoutubeTrack.js'
+import { YoutubeTrack } from '../models/YoutubeTrack.js'
 import { ApiError } from '../utils/ApiError.js'
 import { assertValidObjectId } from '../utils/ownership.js'
 import { canUserReadSong } from '../utils/songPresenter.js'
@@ -28,8 +28,18 @@ export async function addFavoriteForUser(userId, itemId) {
   assertValidObjectId(itemId, 'song')
   await ensurePartialFavoriteIndexes()
 
-  const song = await Song.findById(itemId).populate('uploadedBy', 'name avatar')
+  const song = await Song.findById(itemId)
+    .populate('uploadedBy', 'name avatar')
+    .populate('sharedBy', 'name avatar')
   if (!song) {
+    const legacyYoutube = await YoutubeTrack.findById(itemId)
+    if (legacyYoutube) {
+      return Favorite.findOneAndUpdate(
+        { user: userId, youtubeTrack: legacyYoutube._id },
+        { $setOnInsert: { user: userId, youtubeTrack: legacyYoutube._id } },
+        { upsert: true, new: true },
+      ).populate('youtubeTrack')
+    }
     throw new ApiError(404, 'Track not found', 'SONG_NOT_FOUND')
   }
   if (!canUserReadSong(song, userId)) {

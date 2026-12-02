@@ -94,6 +94,8 @@ export function SongDetails() {
     ? song?.sharedBy?._id || song?.sharedBy?.id || song?.uploadedBy?._id || song?.uploadedBy
     : uploaderId
   const isOwner = Boolean(user?.id && ownerId && String(ownerId) === String(user.id))
+  const isAdmin = user?.role === 'admin'
+  const canModify = isYoutube ? isOwner || isAdmin : isOwner
   const uploaderBadges = !isYoutube && Array.isArray(song?.uploadedBy?.badges) ? song.uploadedBy.badges : []
 
   const handlePlay = () => {
@@ -311,7 +313,7 @@ export function SongDetails() {
               Add to Playlist
             </Button>
 
-            {isOwner && !isYoutube && (
+            {canModify && (
               <Button
                 variant="ghost"
                 onClick={() => setIsEditOpen(true)}
@@ -321,7 +323,7 @@ export function SongDetails() {
               </Button>
             )}
 
-            {isOwner && (
+            {canModify && (
               <Button
                 variant="ghost"
                 onClick={() => setIsDeleteOpen(true)}
@@ -351,8 +353,12 @@ export function SongDetails() {
       <Modal
         isOpen={isDeleteOpen}
         onClose={() => !isDeleting && setIsDeleteOpen(false)}
-        title="Delete uploaded song?"
-        description="This permanently removes the audio file for all Echo listeners."
+        title={isYoutube ? 'Delete shared YouTube link?' : 'Delete uploaded song?'}
+        description={
+          isYoutube
+            ? 'This removes the community YouTube link from Echo.'
+            : 'This permanently removes the audio file for all Echo listeners.'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setIsDeleteOpen(false)} disabled={isDeleting}>

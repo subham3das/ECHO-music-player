@@ -5,10 +5,12 @@ import { useFavoriteStore } from './favoriteStore.js'
 import { useLibraryStore } from './libraryStore.js'
 import { usePlayerStore } from './playerStore.js'
 import { usePlaylistStore } from './playlistStore.js'
+import { useYoutubeStore } from './youtubeStore.js'
 
 function syncUpdatedSongAcrossStores(song) {
   if (!song?._id) return
   useLibraryStore.getState().updateTrack(song)
+  useYoutubeStore.getState().updateTrack(song)
   usePlayerStore.getState().updateTrackMetadata(song)
   useFavoriteStore.getState().updateFavoriteTrack(song)
   usePlaylistStore.getState().updateSongInPlaylists(song)

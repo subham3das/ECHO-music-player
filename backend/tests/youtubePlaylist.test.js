@@ -325,7 +325,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(ownerCount, 4)
   })
 
-  it('isolates duplicates per user when importing playlists', async () => {
+  it('deduplicates globally when another user imports the same playlist video and preserves original sharedBy', async () => {
     const result = await saveYoutubeTrackForUser({
       userId: otherId,
       url: 'https://www.youtube.com/playlist?list=PL_OTHER_USER',
@@ -346,8 +346,8 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     })
 
     assert.equal(result.type, 'playlist')
-    assert.equal(result.addedCount, 1)
-    assert.equal(result.skippedCount, 0)
+    assert.equal(result.addedCount, 0)
+    assert.equal(result.skippedCount, 1)
   })
 
   it('keeps imported YouTube playlist tracks separate from Echo uploaded songs in GET /api/library', async () => {
@@ -427,6 +427,95 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
       headers: { Authorization: `Bearer ${otherUserToken}` },
     })
     assert.equal(detailOtherRes.status, 200)
+
+    // Community visibility & ownership test: User B & User C see User A's link, favorite, playlist, queue; only sharedBy or admin can edit/delete
+    const otherYtRes = await fetch(`${baseUrl}/youtube`, {
+      headers: { Authorization: `Bearer ${otherUserToken}` },
+    })
+    const otherYtBody = await otherYtRes.json()
+    assert.equal(otherYtRes.status, 200)
+    const visibleToB = otherYtBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
+    assert.ok(visibleToB)
+    assert.equal(visibleToB.sharedBy?.id, ownerId)
+
+    const browseOtherRes = await fetch(`${baseUrl}/youtube/browse`, {
+      headers: { Authorization: `Bearer ${otherUserToken}` },
+    })
+    const browseOtherBody = await browseOtherRes.json()
+    assert.equal(browseOtherRes.status, 200)
+    assert.ok(browseOtherBody.data.recentlyShared.some((t) => t.youtubeId === '5qap5aO4i9A'))
+    assert.ok(browseOtherBody.data.trending.some((t) => t.youtubeId === '5qap5aO4i9A'))
+
+    // User B adds User A's YouTube link to User B's own playlist
+    const createPlRes = await fetch(`${baseUrl}/playlists`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${otherUserToken}`,
+      },
+      body: JSON.stringify({ name: 'User B Community Picks' }),
+    })
+    const createPlBody = await createPlRes.json()
+    assert.equal(createPlRes.status, 201)
+
+    const addPlRes = await fetch(
+      `${baseUrl}/playlists/${createPlBody.data.playlist._id}/songs/${visibleToB.id}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${otherUserToken}` },
+      },
+    )
+    const addPlBody = await addPlRes.json()
+    assert.equal(addPlRes.status, 200)
+    assert.ok(addPlBody.data.playlist.songs.some((s) => s._id === visibleToB.id))
+
+    // User C sees the exact same community link with sharedBy intact
+    const userC = await registerUser(baseUrl, {
+      name: 'User C Listener',
+      email: 'yt-userc@echo.app',
+      password: 'password123',
+    })
+    const userCYtRes = await fetch(`${baseUrl}/youtube`, {
+      headers: { Authorization: `Bearer ${userC.token}` },
+    })
+    const userCYtBody = await userCYtRes.json()
+    assert.equal(userCYtRes.status, 200)
+    const visibleToC = userCYtBody.data.tracks.find((t) => t.youtubeId === '5qap5aO4i9A')
+    assert.ok(visibleToC)
+    assert.equal(visibleToC.sharedBy?.id, ownerId)
+
+    // Non-owner User B cannot edit metadata or delete User A's shared link
+    const forbiddenEdit = await fetch(`${baseUrl}/songs/${visibleToB.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${otherUserToken}`,
+      },
+      body: JSON.stringify({ title: 'Hijacked Title' }),
+    })
+    assert.equal(forbiddenEdit.status, 403)
+
+    const forbiddenDelete = await fetch(`${baseUrl}/youtube/${visibleToB.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${otherUserToken}` },
+    })
+    assert.equal(forbiddenDelete.status, 403)
+
+    // Admin CAN edit shared link metadata while preserving sharedBy = User A
+    const { User } = await import('../src/models/User.js')
+    await User.updateOne({ _id: userC.user.id }, { $set: { role: 'admin' } })
+    const adminEdit = await fetch(`${baseUrl}/songs/${visibleToB.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userC.token}`,
+      },
+      body: JSON.stringify({ artist: 'Lofi Girl Official' }),
+    })
+    const adminEditBody = await adminEdit.json()
+    assert.equal(adminEdit.status, 200)
+    assert.equal(adminEditBody.data.song.artist, 'Lofi Girl Official')
+    assert.equal(adminEditBody.data.song.sharedBy?.id, ownerId)
   })
 
   it('migrates legacy YoutubeTrack documents into unified Song metadata records', async () => {
