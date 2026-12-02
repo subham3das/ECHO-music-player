@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ListMusic,
-  Music2,
   Pause,
   Pencil,
   Play,
@@ -12,6 +11,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FavoriteButton } from '../components/common/FavoriteButton'
 import { LibraryButton } from '../components/common/LibraryButton'
+import { TrackCover } from '../components/common/TrackCover'
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
 import { EditSongModal } from '../components/song/EditSongModal'
 import { Button, Card, ErrorMessage, Loader, Modal } from '../components/ui'
@@ -22,7 +22,6 @@ import * as songService from '../services/songService.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
-import { resolveArtworkUrl } from '../utils/artwork.js'
 import { formatDuration } from '../utils/format'
 
 export function SongDetails() {
@@ -83,7 +82,11 @@ export function SongDetails() {
 
   const songId = song?.id || song?._id
   const isSelected = Boolean(songId && (currentTrack?.id || currentTrack?._id) === songId)
-  const isYoutube = song?.sourceType === 'youtube' || Boolean(song?.youtubeId)
+  const isYoutube =
+    song?.sourceType === 'external' ||
+    song?.sourceType === 'youtube' ||
+    Boolean(song?.youtubeId) ||
+    Boolean(song?.externalUrl)
   const uploaderId = !isYoutube
     ? song?.uploadedBy?._id || song?.uploadedBy?.id || song?.uploadedBy
     : ''
@@ -92,7 +95,6 @@ export function SongDetails() {
     : uploaderId
   const isOwner = Boolean(user?.id && ownerId && String(ownerId) === String(user.id))
   const uploaderBadges = !isYoutube && Array.isArray(song?.uploadedBy?.badges) ? song.uploadedBy.badges : []
-  const artwork = resolveArtworkUrl(song)
 
   const handlePlay = () => {
     if (!song) return
@@ -138,14 +140,8 @@ export function SongDetails() {
       {song && (
         <Card variant="glass" className="space-y-6 p-6">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
-            <div className="h-44 w-44 shrink-0 overflow-hidden rounded-2xl border border-echo-border bg-gradient-to-br from-echo-primary/25 via-echo-surface to-echo-secondary/20">
-              {artwork ? (
-                <img src={artwork} alt={song.title} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-echo-muted">
-                  <Music2 className="h-14 w-14" />
-                </div>
-              )}
+            <div className="h-44 w-44 shrink-0 overflow-hidden rounded-2xl border border-echo-border">
+              <TrackCover track={song} loading="eager" iconClassName="h-14 w-14" />
             </div>
 
             <div className="min-w-0 flex-1 space-y-2">

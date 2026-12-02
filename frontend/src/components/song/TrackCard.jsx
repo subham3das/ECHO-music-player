@@ -10,21 +10,19 @@ import {
   ListMusic,
   ListPlus,
   MoreVertical,
-  Music2,
   Pencil,
   Play,
   Trash2,
-  Video,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
 import { useAuth } from '../../hooks/useAuth'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
-import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { cn } from '../../utils/cn'
 import { formatDuration } from '../../utils/format'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
+import { TrackCover } from '../common/TrackCover'
 import { Button } from '../ui'
 
 const WAVE_BARS = [
@@ -98,7 +96,6 @@ export function TrackCard({
     track.type === 'youtube' ||
     Boolean(track.youtubeId) ||
     Boolean(track.externalUrl)
-  const artwork = resolveArtworkUrl(track.thumbnail || track.coverImage || '')
   const uploaderId = !isYoutube
     ? track.uploadedBy?._id || track.uploadedBy?.id || track.uploadedBy
     : ''
@@ -156,27 +153,14 @@ export function TrackCard({
     >
       <div
         className={cn(
-          'relative shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-echo-primary/25 via-echo-surface to-echo-secondary/20 border border-echo-border',
+          'relative shrink-0 overflow-hidden rounded-xl border border-echo-border',
           isList ? 'h-12 w-12' : 'h-12 w-12 sm:aspect-square sm:h-auto sm:w-full',
         )}
       >
-        {artwork ? (
-          <img
-            src={artwork}
-            alt={track.title}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-echo-muted">
-            {isYoutube ? (
-              <Video className={cn(isList ? 'h-5 w-5' : 'h-6 w-6 sm:h-10 sm:w-10')} />
-            ) : (
-              <Music2 className={cn(isList ? 'h-5 w-5' : 'h-6 w-6 sm:h-10 sm:w-10')} />
-            )}
-          </div>
-        )}
+        <TrackCover
+          track={track}
+          iconClassName={cn(isList ? 'h-5 w-5' : 'h-6 w-6 sm:h-10 sm:w-10')}
+        />
       </div>
 
       <div className={cn('min-w-0 flex-1', !isList && 'sm:mt-3')}>

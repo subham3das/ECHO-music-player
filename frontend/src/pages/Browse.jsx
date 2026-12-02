@@ -3,13 +3,13 @@ import { Compass, Flame, Pause, Play, Plus, Search, TrendingUp, Upload, Video } 
 import { Link } from 'react-router-dom'
 import { FavoriteButton } from '../components/common/FavoriteButton'
 import { LibraryButton } from '../components/common/LibraryButton'
+import { TrackCover } from '../components/common/TrackCover'
 import { Button, Card, ErrorMessage, Input, PageHeader, Skeleton, Tabs } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import * as songService from '../services/songService.js'
 import * as youtubeService from '../services/youtubeService.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
-import { resolveArtworkUrl } from '../utils/artwork.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
 
@@ -27,7 +27,6 @@ const ECHO_SECTION_TABS = [
 
 function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
   const id = song.id || song._id
-  const artwork = resolveArtworkUrl(song)
   const uploaderId = song.uploadedBy?._id || song.uploadedBy?.id || song.uploadedBy
   const uploaderName = song.uploadedBy?.name || 'Echo Community'
 
@@ -35,27 +34,16 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
     <Card
       variant="glass"
       className={cn(
-        'flex flex-col justify-between gap-3 p-4 transition-colors',
-        isSelected && 'border-echo-primary/50 bg-echo-primary/10',
+        'flex flex-col justify-between gap-3 p-4 transition-colors hover:border-echo-text/20',
+        isSelected && 'border-echo-secondary/50 bg-echo-secondary/10',
       )}
     >
       <div className="flex items-start gap-3.5">
         <Link
           to={`${ROUTES.SONG_DETAIL}/${id}`}
-          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border bg-gradient-to-br from-echo-primary/25 via-echo-surface to-echo-secondary/20"
+          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border"
         >
-          {artwork ? (
-            <img
-              src={artwork}
-              alt={song.title}
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-echo-muted">
-              Echo
-            </div>
-          )}
+          <TrackCover track={song} iconClassName="h-6 w-6" />
         </Link>
 
         <div className="min-w-0 flex-1">
@@ -64,7 +52,7 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
               to={`${ROUTES.SONG_DETAIL}/${id}`}
               className={cn(
                 'truncate text-sm font-semibold hover:underline',
-                isSelected ? 'text-echo-primary' : 'text-echo-text',
+                isSelected ? 'text-echo-secondary' : 'text-echo-text',
               )}
             >
               {song.title}
@@ -89,9 +77,10 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
               <span className="font-medium text-echo-text/90">{uploaderName}</span>
             )}
           </p>
-          <p className="mt-0.5 text-[11px] tabular-nums text-echo-muted">
+          <p className="mt-1 text-[11px] tabular-nums text-echo-muted">
             {song.playCount || 0} {song.playCount === 1 ? 'play' : 'plays'}
             {song.duration > 0 ? ` · ${formatDuration(song.duration)}` : ''}
+            {' · Background playback'}
           </p>
         </div>
       </div>
@@ -99,6 +88,7 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
       <div className="flex items-center justify-between gap-2 border-t border-echo-border pt-3">
         <Button
           size="sm"
+          variant="secondary"
           onClick={() => onPlay(song)}
           leftIcon={
             isSelected && isPlaying ? (
@@ -123,34 +113,22 @@ function BrowseSongCard({ song, isSelected, isPlaying, onPlay }) {
 
 function YoutubePickCard({ track, isSelected, isPlaying, onPlay }) {
   const id = track.id || track._id
-  const artwork = resolveArtworkUrl(track)
   const sharerName = track.sharedBy?.name || 'Echo Member'
 
   return (
     <Card
       variant="glass"
       className={cn(
-        'flex flex-col justify-between gap-3 p-4 transition-colors',
+        'flex flex-col justify-between gap-3 p-4 transition-colors hover:border-echo-text/20',
         isSelected && 'border-echo-highlight/50 bg-echo-highlight/10',
       )}
     >
       <div className="flex items-start gap-3.5">
         <Link
           to={`${ROUTES.SONG_DETAIL}/${id}`}
-          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border bg-gradient-to-br from-echo-highlight/20 via-echo-surface to-echo-primary/15"
+          className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-echo-border"
         >
-          {artwork ? (
-            <img
-              src={artwork}
-              alt={track.title}
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-echo-highlight">
-              <Video className="h-6 w-6" />
-            </div>
-          )}
+          <TrackCover track={track} iconClassName="h-6 w-6" />
         </Link>
 
         <div className="min-w-0 flex-1">
@@ -315,8 +293,16 @@ export function Browse() {
     )
   }
 
-  const hasAnyAllSongs =
-    feeds.recentlyUploaded.length > 0 || feeds.trending.length > 0 || feeds.popular.length > 0
+  const uniqueAllSongs = Array.from(
+    new Map(
+      [...feeds.recentlyUploaded, ...feeds.trending, ...feeds.popular].map((s) => [
+        s.id || s._id,
+        s,
+      ]),
+    ).values(),
+  )
+  const hasAnyAllSongs = uniqueAllSongs.length > 0
+  const showSplitSections = uniqueAllSongs.length > 4
 
   return (
     <section className="min-w-0 space-y-7">
@@ -407,23 +393,31 @@ export function Browse() {
         )
       ) : section === 'all' ? (
         hasAnyAllSongs ? (
-          <div className="space-y-9">
-            {renderSection(
-              'Recently Uploaded',
-              <Compass className="h-4 w-4 text-echo-primary" />,
-              feeds.recentlyUploaded,
-            )}
-            {renderSection(
-              'Trending Songs',
-              <TrendingUp className="h-4 w-4 text-echo-secondary" />,
-              feeds.trending,
-            )}
-            {renderSection(
-              'Popular Songs',
-              <Flame className="h-4 w-4 text-echo-highlight" />,
-              feeds.popular,
-            )}
-          </div>
+          showSplitSections ? (
+            <div className="space-y-9">
+              {renderSection(
+                'Recently Uploaded',
+                <Compass className="h-4 w-4 text-echo-primary" />,
+                feeds.recentlyUploaded,
+              )}
+              {renderSection(
+                'Trending Songs',
+                <TrendingUp className="h-4 w-4 text-echo-secondary" />,
+                feeds.trending,
+              )}
+              {renderSection(
+                'Popular Songs',
+                <Flame className="h-4 w-4 text-echo-highlight" />,
+                feeds.popular,
+              )}
+            </div>
+          ) : (
+            renderSection(
+              'Echo Library · Uploaded Audio',
+              <Compass className="h-4 w-4 text-echo-secondary" />,
+              uniqueAllSongs,
+            )
+          )
         ) : (
           <Card variant="glass" className="flex flex-col items-center justify-center py-14 text-center">
             <Compass className="h-10 w-10 text-echo-muted" />

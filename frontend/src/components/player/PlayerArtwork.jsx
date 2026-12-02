@@ -1,10 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Loader2, Music2 } from 'lucide-react'
-import { resolveArtworkUrl } from '../../utils/artwork.js'
+import { Loader2 } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { TrackCover } from '../common/TrackCover'
 
 export function PlayerArtwork({ track, isBuffering = false, size = 'md', className }) {
-  const artworkUrl = resolveArtworkUrl(track)
   const sizeClasses = {
     sm: 'h-11 w-11 rounded-xl',
     md: 'h-12 w-12 rounded-xl',
@@ -28,17 +27,11 @@ export function PlayerArtwork({ track, isBuffering = false, size = 'md', classNa
           transition={{ duration: 0.2 }}
           className="h-full w-full"
         >
-          {artworkUrl ? (
-            <img
-              src={artworkUrl}
-              alt={track.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-echo-muted">
-              <Music2 className={size === 'lg' ? 'h-20 w-20' : 'h-5 w-5'} />
-            </div>
-          )}
+          <TrackCover
+            track={track}
+            loading="eager"
+            iconClassName={size === 'lg' ? 'h-20 w-20' : 'h-5 w-5'}
+          />
         </motion.div>
       </AnimatePresence>
 

@@ -18,6 +18,7 @@ import {
 import { Link } from 'react-router-dom'
 import { FavoriteButton } from '../components/common/FavoriteButton'
 import { LibraryButton } from '../components/common/LibraryButton'
+import { TrackCover } from '../components/common/TrackCover'
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
 import { EditSongModal } from '../components/song/EditSongModal'
 import { TrackCard } from '../components/song/TrackCard'
@@ -56,6 +57,9 @@ function MostPlayedSpotlightBanner({ track, isSelected, isPlaying, onPlay }) {
           src={artwork}
           alt=""
           aria-hidden="true"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none'
+          }}
           className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-2xl"
         />
       )}
@@ -64,15 +68,9 @@ function MostPlayedSpotlightBanner({ track, isSelected, isPlaying, onPlay }) {
       <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center">
         <Link
           to={`${ROUTES.SONG_DETAIL}/${id}`}
-          className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-echo-border bg-echo-surface shadow-xl sm:h-36 sm:w-36"
+          className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-echo-border shadow-xl sm:h-36 sm:w-36"
         >
-          {artwork ? (
-            <img src={artwork} alt={track.title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-echo-muted">
-              <Disc3 className="h-10 w-10" />
-            </div>
-          )}
+          <TrackCover track={track} loading="eager" iconClassName="h-10 w-10" />
         </Link>
 
         <div className="min-w-0 flex-1 space-y-2.5">
