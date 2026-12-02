@@ -340,30 +340,27 @@ export function YoutubePlayer() {
     }
   }, [])
 
-  const showDesktopAmbient = isYoutubeActive && isExpanded
+  const showVideoBackdrop = isYoutubeActive && isExpanded
 
   return (
     <div
       aria-hidden="true"
       className={cn(
         'pointer-events-none fixed overflow-hidden',
-        showDesktopAmbient
-          ? 'bottom-0 right-0 z-0 h-[200px] w-[200px] opacity-[0.001] md:inset-0 md:bottom-auto md:right-auto md:z-50 md:h-screen md:w-screen md:bg-echo-bg md:opacity-100'
+        showVideoBackdrop
+          ? 'inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-50 opacity-100'
           : 'bottom-0 right-0 z-0 h-[200px] w-[200px] opacity-[0.001]',
       )}
     >
       <div
         className={cn(
           'h-full w-full',
-          showDesktopAmbient &&
-            'md:absolute md:left-1/2 md:top-1/2 md:h-[max(100vh,56.25vw)] md:w-[max(100vw,177.78vh)] md:-translate-x-1/2 md:-translate-y-1/2 md:scale-105 md:opacity-65',
+          showVideoBackdrop &&
+            'absolute left-1/2 top-1/2 h-[max(100vh,56.25vw)] w-[max(100vw,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-110 blur-xl',
         )}
       >
         <div ref={hostRef} className="h-full w-full" />
       </div>
-      {showDesktopAmbient && (
-        <div className="hidden md:block md:absolute md:inset-0 md:bg-echo-bg/45 md:backdrop-blur-md" />
-      )}
     </div>
   )
 }
