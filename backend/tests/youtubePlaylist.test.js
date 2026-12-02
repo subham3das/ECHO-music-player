@@ -406,6 +406,27 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(addLibRes.status, 400)
     assert.equal(addLibBody.success, false)
     assert.match(addLibBody.message, /External links|Community Links/i)
+
+    // Another user CAN favorite and inspect a community-shared link even if legacy visibility was private
+    await Song.updateOne({ _id: playlistTrack.id }, { $set: { visibility: 'private' } })
+    const otherUserRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'yt-other@echo.app', password: 'password123' }),
+    })
+    const otherUserBody = await otherUserRes.json()
+    const otherUserToken = otherUserBody.data.token
+
+    const favOtherRes = await fetch(`${baseUrl}/favorites/${playlistTrack.id}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${otherUserToken}` },
+    })
+    assert.equal(favOtherRes.status, 201)
+
+    const detailOtherRes = await fetch(`${baseUrl}/songs/${playlistTrack.id}`, {
+      headers: { Authorization: `Bearer ${otherUserToken}` },
+    })
+    assert.equal(detailOtherRes.status, 200)
   })
 
   it('migrates legacy YoutubeTrack documents into unified Song metadata records', async () => {

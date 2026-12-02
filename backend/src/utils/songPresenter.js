@@ -1,12 +1,16 @@
 import mongoose from 'mongoose'
 import { User } from '../models/User.js'
 
-export function extractUploadedById(song) {
-  if (!song?.uploadedBy) return ''
-  if (typeof song.uploadedBy === 'object' && song.uploadedBy._id) {
-    return song.uploadedBy._id.toString()
+function extractUserId(ref) {
+  if (!ref) return ''
+  if (typeof ref === 'object' && ref._id) {
+    return ref._id.toString()
   }
-  return song.uploadedBy.toString()
+  return ref.toString()
+}
+
+export function extractUploadedById(song) {
+  return extractUserId(song?.uploadedBy)
 }
 
 export function isSongUploader(song, userId) {
@@ -17,10 +21,14 @@ export function isSongUploader(song, userId) {
 export function canUserReadSong(song, userId) {
   if (!song) return false
   if (isSongUploader(song, userId)) return true
-  if (song.sharedBy && song.sharedBy.toString() === userId?.toString()) return true
+  if (extractUserId(song.sharedBy) === userId?.toString()) return true
   const isExternal =
-    song.sourceType === 'external' || song.sourceType === 'youtube' || Boolean(song.youtubeId)
-  const visibility = song.visibility || (isExternal ? 'private' : 'global')
+    song.sourceType === 'external' ||
+    song.sourceType === 'youtube' ||
+    Boolean(song.youtubeId) ||
+    Boolean(song.externalUrl)
+  if (isExternal) return true
+  const visibility = song.visibility || 'global'
   return visibility === 'global'
 }
 

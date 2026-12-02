@@ -26,8 +26,8 @@ export function FavoriteButton({
       onToggle(track)
       return
     }
-    toggleFavorite({ ...track, _id: trackId }).catch(() => {
-      toast.error('Favorite failed', 'Unable to update favorite status.')
+    toggleFavorite({ ...track, _id: trackId }).catch((err) => {
+      toast.error('Favorite failed', err?.message || 'Unable to update favorite status.')
     })
   }
 

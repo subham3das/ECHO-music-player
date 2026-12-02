@@ -102,8 +102,8 @@ export async function migrateLegacyYoutubeTracksToSongs() {
       ],
     )
     await Song.collection.updateMany(
-      { visibility: { $exists: false }, sourceType: { $in: ['youtube', 'external'] } },
-      { $set: { visibility: 'private' } },
+      { sourceType: { $in: ['youtube', 'external'] }, visibility: { $ne: 'global' } },
+      { $set: { visibility: 'global' } },
     )
     await Song.collection.updateMany(
       { visibility: { $exists: false } },
