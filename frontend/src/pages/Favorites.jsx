@@ -7,6 +7,7 @@ import { TrackCard } from '../components/song/TrackCard'
 import { Button, Card, ErrorMessage, PageHeader, Skeleton } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback'
 import { useFavoriteStore } from '../store/favoriteStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 
@@ -106,14 +107,8 @@ export function Favorites() {
                 isPlaying={isPlaying}
                 onPlay={handlePlaySong}
                 onFavorite={handleRemoveFavorite}
-              onAddToQueue={(item) => {
-                addToQueue(item)
-                toast.info('Added to queue', item.title)
-              }}
-              onPlayNext={(item) => {
-                playNext(item)
-                toast.info('Playing next', item.title)
-              }}
+              onAddToQueue={(item) => enqueueTrackWithFeedback(toast, addToQueue, item, 'queue')}
+              onPlayNext={(item) => enqueueTrackWithFeedback(toast, playNext, item, 'next')}
               onEdit={setSongToEdit}
               onAddToPlaylist={setTrackForPlaylist}
             />

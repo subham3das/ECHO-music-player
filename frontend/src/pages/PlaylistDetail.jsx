@@ -14,6 +14,7 @@ import {
 } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback'
 import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { normalizePlayerTrack, usePlayerStore } from '../store/playerStore.js'
@@ -267,14 +268,8 @@ export function PlaylistDetail() {
                   isSelected={(currentTrack?.id || currentTrack?._id) === item.id}
                   isPlaying={isPlaying}
                   onPlay={handlePlayItem}
-                  onAddToQueue={(entry) => {
-                    addToQueue(entry)
-                    toast.info('Added to queue', entry.title)
-                  }}
-                  onPlayNext={(entry) => {
-                    playNext(entry)
-                    toast.info('Playing next', entry.title)
-                  }}
+                  onAddToQueue={(entry) => enqueueTrackWithFeedback(toast, addToQueue, entry, 'queue')}
+                  onPlayNext={(entry) => enqueueTrackWithFeedback(toast, playNext, entry, 'next')}
                   onEdit={setSongToEdit}
                   onRemoveFromPlaylist={handleRemoveItem}
                 />

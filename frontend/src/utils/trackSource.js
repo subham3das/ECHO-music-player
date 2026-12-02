@@ -13,3 +13,12 @@ export function isExternalTrack(track) {
     Boolean(track.externalUrl)
   )
 }
+
+/**
+ * Normalizes any track object into one of the two queue source buckets:
+ * `"youtube"` or `"uploaded"`, or `null` when missing.
+ */
+export function getTrackSourceType(track) {
+  if (!track) return null
+  return isExternalTrack(track) ? 'youtube' : 'uploaded'
+}

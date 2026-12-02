@@ -38,6 +38,7 @@ import {
 import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback'
 import { useFavoriteStore } from '../store/favoriteStore.js'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
@@ -424,15 +425,9 @@ export function Library() {
     playTrack(first, pool)
   }
 
-  const handleAddToQueue = (track) => {
-    addToQueue(track)
-    toast.info('Added to queue', track.title)
-  }
+  const handleAddToQueue = (track) => enqueueTrackWithFeedback(toast, addToQueue, track, 'queue')
 
-  const handlePlayNext = (track) => {
-    playNext(track)
-    toast.info('Playing next', track.title)
-  }
+  const handlePlayNext = (track) => enqueueTrackWithFeedback(toast, playNext, track, 'next')
 
   const handleToggleFavorite = async (track) => {
     const id = track.id || track._id

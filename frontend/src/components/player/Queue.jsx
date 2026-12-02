@@ -1,18 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpToLine, ListMusic, Loader2, Play, Plus, Search, Trash2, X } from 'lucide-react'
+import { ArrowUpToLine, ListMusic, Loader2, Play, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { useYoutubeStore } from '../../store/youtubeStore.js'
 import { formatDuration } from '../../utils/format'
-import { isExternalTrack } from '../../utils/trackSource.js'
+import { enqueueTrackWithFeedback } from '../../utils/queueFeedback.js'
+import { getTrackSourceType } from '../../utils/trackSource.js'
 import { Button } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
+
+function SourceBadge({ sourceType, compact = false }) {
+  const isYt = sourceType === 'youtube'
+  return (
+    <span
+      className={
+        isYt
+          ? `shrink-0 rounded bg-echo-highlight/15 font-medium text-echo-highlight ${compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'}`
+          : `shrink-0 rounded bg-echo-secondary/15 font-medium text-echo-secondary ${compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'}`
+      }
+    >
+      {isYt ? '▶ YouTube' : '🎵 Echo'}
+    </span>
+  )
+}
 
 export function Queue() {
   const isQueueOpen = usePlayerStore((state) => state.isQueueOpen)
   const currentTrack = usePlayerStore((state) => state.currentTrack)
+  const currentSourceType = usePlayerStore((state) => state.currentSourceType)
   const queue = usePlayerStore((state) => state.queue)
   const setQueueOpen = usePlayerStore((state) => state.setQueueOpen)
   const play = usePlayerStore((state) => state.play)
@@ -33,25 +50,36 @@ export function Queue() {
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const fetchedOnceRef = useRef(false)
+
+  const activeSource =
+    getTrackSourceType(currentTrack) || currentSourceType || getTrackSourceType(queue[0]) || null
+
+  const scopedQueue = useMemo(
+    () =>
+      activeSource
+        ? queue.filter((item) => getTrackSourceType(item) === activeSource)
+        : queue,
+    [queue, activeSource],
+  )
 
   useEffect(() => {
-    if (!isQueueOpen) {
-      fetchedOnceRef.current = false
+    if (!isQueueOpen) return
+    if (activeSource === 'youtube') {
+      if (!hasLoadedYoutube) fetchYoutubeTracks().catch(() => {})
       return
     }
-    if (pickerOpen && !fetchedOnceRef.current) {
-      fetchedOnceRef.current = true
-      if (!hasLoadedLibrary) {
-        fetchLibrary().catch(() => {})
-      }
-      if (!hasLoadedYoutube) {
-        fetchYoutubeTracks().catch(() => {})
-      }
+    if (activeSource === 'uploaded') {
+      if (!hasLoadedLibrary) fetchLibrary().catch(() => {})
+      return
+    }
+    if (pickerOpen) {
+      if (!hasLoadedLibrary) fetchLibrary().catch(() => {})
+      if (!hasLoadedYoutube) fetchYoutubeTracks().catch(() => {})
     }
   }, [
     isQueueOpen,
     pickerOpen,
+    activeSource,
     hasLoadedLibrary,
     hasLoadedYoutube,
     fetchLibrary,
@@ -62,33 +90,42 @@ export function Queue() {
     const ids = new Set()
     const currentId = currentTrack?.id || currentTrack?._id
     if (currentId) ids.add(currentId)
-    for (const item of queue) {
+    for (const item of scopedQueue) {
       const id = item.id || item._id
       if (id) ids.add(id)
     }
     return ids
-  }, [currentTrack, queue])
+  }, [currentTrack, scopedQueue])
+
+  const sourcePool = useMemo(() => {
+    const rawPool =
+      activeSource === 'youtube'
+        ? youtubeTracks.filter((item) => getTrackSourceType(item) === 'youtube')
+        : activeSource === 'uploaded'
+          ? libraryTracks.filter((item) => getTrackSourceType(item) === 'uploaded')
+          : [...libraryTracks, ...youtubeTracks]
+
+    const unique = new Map()
+    for (const item of rawPool) {
+      const id = item?.id || item?._id
+      if (id && !excludedIds.has(id) && !unique.has(id)) {
+        unique.set(id, item)
+      }
+    }
+    return Array.from(unique.values())
+  }, [activeSource, youtubeTracks, libraryTracks, excludedIds])
 
   const availableTracks = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
-    const mergedMap = new Map()
-    for (const item of [...libraryTracks, ...youtubeTracks]) {
-      const id = item?.id || item?._id
-      if (id && !mergedMap.has(id)) {
-        mergedMap.set(id, item)
-      }
-    }
-
-    return Array.from(mergedMap.values()).filter((track) => {
-      const id = track.id || track._id
-      if (!id || excludedIds.has(id)) return false
-      if (!needle) return true
-      return (
+    if (!needle) return sourcePool
+    return sourcePool.filter(
+      (track) =>
         (track.title || '').toLowerCase().includes(needle) ||
-        (track.artist || '').toLowerCase().includes(needle)
-      )
-    })
-  }, [youtubeTracks, libraryTracks, excludedIds, searchQuery])
+        (track.artist || '').toLowerCase().includes(needle),
+    )
+  }, [sourcePool, searchQuery])
+
+  const recommendedTracks = useMemo(() => sourcePool.slice(0, 5), [sourcePool])
 
   const handleClose = () => {
     setPickerOpen(false)
@@ -96,10 +133,25 @@ export function Queue() {
     setQueueOpen(false)
   }
 
-  const handleAddTrack = (track) => {
-    addToQueue(track)
-    toast.info('Added to queue', track.title)
-  }
+  const handleAddTrack = (track) => enqueueTrackWithFeedback(toast, addToQueue, track, 'queue')
+
+  const handlePlayNextTrack = (track) => enqueueTrackWithFeedback(toast, playNext, track, 'next')
+
+  const queueHeading =
+    activeSource === 'youtube'
+      ? '▶ YouTube Queue'
+      : activeSource === 'uploaded'
+        ? '🎵 Echo Queue'
+        : 'Play Queue'
+
+  const isSourceLoading =
+    activeSource === 'youtube'
+      ? isYoutubeLoading && youtubeTracks.length === 0
+      : activeSource === 'uploaded'
+        ? isLibraryLoading && libraryTracks.length === 0
+        : (isLibraryLoading || isYoutubeLoading) &&
+          libraryTracks.length === 0 &&
+          youtubeTracks.length === 0
 
   return (
     <AnimatePresence>
@@ -128,10 +180,10 @@ export function Queue() {
             <div className="flex items-center justify-between border-b border-echo-border pb-4">
               <div className="flex items-center gap-2">
                 <ListMusic className="h-5 w-5 text-echo-primary" />
-                <h2 className="text-base font-semibold text-echo-text">Play Queue</h2>
+                <h2 className="text-base font-semibold text-echo-text">{queueHeading}</h2>
               </div>
               <div className="flex items-center gap-1">
-                {queue.length > 0 && (
+                {scopedQueue.length > 0 && (
                   <Button variant="ghost" size="sm" onClick={clearQueue}>
                     Clear
                   </Button>
@@ -160,15 +212,7 @@ export function Queue() {
                         <p className="truncate text-sm font-semibold text-echo-text">
                           {currentTrack.title}
                         </p>
-                        <span
-                          className={
-                            isExternalTrack(currentTrack)
-                              ? 'shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight'
-                              : 'shrink-0 rounded bg-echo-secondary/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-secondary'
-                          }
-                        >
-                          {isExternalTrack(currentTrack) ? '▶ YouTube' : '🎵 Echo'}
-                        </span>
+                        <SourceBadge sourceType={getTrackSourceType(currentTrack)} />
                       </div>
                       <p className="truncate text-xs text-echo-muted">
                         {currentTrack.artist || 'Unknown Artist'}
@@ -181,7 +225,7 @@ export function Queue() {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium uppercase tracking-wider text-echo-muted">
-                    Next Up ({queue.length})
+                    Next Up ({scopedQueue.length})
                   </p>
                   <Button
                     variant="ghost"
@@ -201,15 +245,19 @@ export function Queue() {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search library songs..."
-                        aria-label="Search library songs to add to queue"
+                        placeholder={
+                          activeSource === 'youtube'
+                            ? 'Search YouTube songs...'
+                            : activeSource === 'uploaded'
+                              ? 'Search Echo library songs...'
+                              : 'Search Echo or YouTube songs...'
+                        }
+                        aria-label="Search songs to add to queue"
                         className="h-8 w-full rounded-lg border border-echo-border bg-echo-bg pl-8 pr-2.5 text-xs text-echo-text placeholder:text-echo-muted focus:border-echo-primary focus:outline-none"
                       />
                     </div>
 
-                    {(isLibraryLoading || isYoutubeLoading) &&
-                    libraryTracks.length === 0 &&
-                    youtubeTracks.length === 0 ? (
+                    {isSourceLoading ? (
                       <div className="flex items-center justify-center gap-2 py-5 text-xs text-echo-muted">
                         <Loader2 className="h-4 w-4 animate-spin text-echo-primary" />
                         <span>Loading songs...</span>
@@ -218,13 +266,16 @@ export function Queue() {
                       <p className="py-4 text-center text-xs text-echo-muted">
                         {searchQuery.trim()
                           ? 'No matching songs found.'
-                          : 'No more Echo or YouTube songs available to add.'}
+                          : activeSource === 'youtube'
+                            ? 'No more YouTube songs available to add.'
+                            : activeSource === 'uploaded'
+                              ? 'No more Echo songs available to add.'
+                              : 'No more songs available to add.'}
                       </p>
                     ) : (
                       <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
                         {availableTracks.map((track) => {
                           const trackId = track.id || track._id
-                          const isYt = isExternalTrack(track)
                           return (
                             <li
                               key={trackId}
@@ -237,31 +288,35 @@ export function Queue() {
                                     <p className="truncate text-xs font-medium text-echo-text">
                                       {track.title}
                                     </p>
-                                    <span
-                                      className={
-                                        isYt
-                                          ? 'shrink-0 rounded bg-echo-highlight/15 px-1 py-0.5 text-[9px] font-medium text-echo-highlight'
-                                          : 'shrink-0 rounded bg-echo-secondary/15 px-1 py-0.5 text-[9px] font-medium text-echo-secondary'
-                                      }
-                                    >
-                                      {isYt ? '▶ YouTube' : '🎵 Echo'}
-                                    </span>
+                                    <SourceBadge sourceType={getTrackSourceType(track)} compact />
                                   </div>
                                   <p className="truncate text-[11px] text-echo-muted">
                                     {track.artist || 'Unknown Artist'}
                                   </p>
                                 </div>
                               </div>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleAddTrack(track)}
-                                aria-label={`Add ${track.title} to queue`}
-                                leftIcon={<Plus className="h-3 w-3" />}
-                                className="h-7 shrink-0 px-2.5 text-[11px]"
-                              >
-                                Add
-                              </Button>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => handlePlayNextTrack(track)}
+                                  aria-label={`Play ${track.title} next`}
+                                  title="Play next"
+                                  className="h-7 w-7"
+                                >
+                                  <ArrowUpToLine className="h-3 w-3" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => handleAddTrack(track)}
+                                  aria-label={`Add ${track.title} to queue`}
+                                  leftIcon={<Plus className="h-3 w-3" />}
+                                  className="h-7 shrink-0 px-2.5 text-[11px]"
+                                >
+                                  Add
+                                </Button>
+                              </div>
                             </li>
                           )
                         })}
@@ -270,10 +325,14 @@ export function Queue() {
                   </div>
                 )}
 
-                {queue.length === 0 ? (
+                {scopedQueue.length === 0 ? (
                   <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-echo-border p-6 text-center">
                     <p className="text-xs text-echo-muted">
-                      Queue is empty. Add songs from your library.
+                      {activeSource === 'youtube'
+                        ? 'YouTube queue is empty. Add saved YouTube tracks.'
+                        : activeSource === 'uploaded'
+                          ? 'Echo queue is empty. Add uploaded songs from your library.'
+                          : 'Queue is empty. Add songs from your library.'}
                     </p>
                     {!pickerOpen && (
                       <Button
@@ -288,7 +347,7 @@ export function Queue() {
                   </div>
                 ) : (
                   <ul className="space-y-2">
-                    {queue.map((track, idx) => {
+                    {scopedQueue.map((track, idx) => {
                       const trackId = track.id || track._id
                       return (
                         <li
@@ -309,15 +368,7 @@ export function Queue() {
                               <p className="truncate text-sm font-medium text-echo-text">
                                 {track.title}
                               </p>
-                              <span
-                                className={
-                                  isExternalTrack(track)
-                                    ? 'shrink-0 rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight'
-                                    : 'shrink-0 rounded bg-echo-secondary/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-secondary'
-                                }
-                              >
-                                {isExternalTrack(track) ? '▶ YouTube' : '🎵 Echo'}
-                              </span>
+                              <SourceBadge sourceType={getTrackSourceType(track)} />
                             </div>
                             <p className="truncate text-xs text-echo-muted">
                               {track.artist || 'Unknown Artist'}
@@ -329,7 +380,7 @@ export function Queue() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => playNext(track)}
+                              onClick={() => handlePlayNextTrack(track)}
                               aria-label={`Play ${track.title} next`}
                               title="Play next"
                               className="h-8 w-8 shrink-0"
@@ -353,6 +404,65 @@ export function Queue() {
                   </ul>
                 )}
               </div>
+
+              {activeSource && !pickerOpen && recommendedTracks.length > 0 && (
+                <div className="space-y-2.5 border-t border-echo-border pt-4">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-echo-secondary" />
+                    <p className="text-xs font-medium uppercase tracking-wider text-echo-muted">
+                      {activeSource === 'youtube' ? 'Recommended YouTube Next' : 'Recommended Echo Next'}
+                    </p>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {recommendedTracks.map((track) => {
+                      const trackId = track.id || track._id
+                      return (
+                        <li
+                          key={`rec-${trackId}`}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-echo-border bg-echo-surface/40 p-2"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <PlayerArtwork track={track} size="sm" className="h-8 w-8 rounded-lg" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <p className="truncate text-xs font-medium text-echo-text">
+                                  {track.title}
+                                </p>
+                                <SourceBadge sourceType={getTrackSourceType(track)} compact />
+                              </div>
+                              <p className="truncate text-[11px] text-echo-muted">
+                                {track.artist || 'Unknown Artist'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handlePlayNextTrack(track)}
+                              aria-label={`Play ${track.title} next`}
+                              title="Play next"
+                              className="h-7 w-7"
+                            >
+                              <ArrowUpToLine className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleAddTrack(track)}
+                              aria-label={`Add ${track.title} to queue`}
+                              title="Add to queue"
+                              className="h-7 w-7"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
           </motion.aside>
         </div>

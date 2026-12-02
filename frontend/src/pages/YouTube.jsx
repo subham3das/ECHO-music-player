@@ -11,6 +11,7 @@ import {
   Skeleton,
 } from '../components/ui'
 import { useToast } from '../hooks/useToast'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useYoutubeStore } from '../store/youtubeStore.js'
@@ -86,15 +87,9 @@ export function YouTube() {
     playTrack(track, upcoming)
   }
 
-  const handleAddToQueue = (track) => {
-    addToQueue(track)
-    toast.info('Added to queue', track.title)
-  }
+  const handleAddToQueue = (track) => enqueueTrackWithFeedback(toast, addToQueue, track, 'queue')
 
-  const handlePlayNext = (track) => {
-    playNext(track)
-    toast.info('Playing next', track.title)
-  }
+  const handlePlayNext = (track) => enqueueTrackWithFeedback(toast, playNext, track, 'next')
 
   const confirmDelete = async () => {
     if (!trackToDelete) return

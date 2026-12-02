@@ -6,6 +6,7 @@ import { Avatar, Button, Card, ErrorMessage, Loader } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback'
 import * as songService from '../services/songService.js'
 import { usePlayerStore } from '../store/playerStore.js'
 
@@ -198,14 +199,8 @@ export function UploaderProfile() {
                       isSelected={(currentTrack?.id || currentTrack?._id) === id}
                       isPlaying={isPlaying}
                       onPlay={handlePlay}
-                      onAddToQueue={(item) => {
-                        addToQueue(item)
-                        toast.info('Added to queue', item.title)
-                      }}
-                      onPlayNext={(item) => {
-                        playNext(item)
-                        toast.info('Playing next', item.title)
-                      }}
+                      onAddToQueue={(item) => enqueueTrackWithFeedback(toast, addToQueue, item, 'queue')}
+                      onPlayNext={(item) => enqueueTrackWithFeedback(toast, playNext, item, 'next')}
                     />
                   )
                 })}

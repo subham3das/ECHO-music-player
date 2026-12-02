@@ -32,6 +32,7 @@ import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSongStore } from '../store/songStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
+import { enqueueTrackWithFeedback } from '../utils/queueFeedback.js'
 import { isExternalTrack } from '../utils/trackSource.js'
 
 function MostPlayedSpotlightBanner({ track, isSelected, isPlaying, onPlay }) {
@@ -277,15 +278,9 @@ export function Home() {
     playTrack(track, upcoming)
   }
 
-  const handleAddToQueue = (track) => {
-    addToQueue(track)
-    toast.info('Added to queue', track.title)
-  }
+  const handleAddToQueue = (track) => enqueueTrackWithFeedback(toast, addToQueue, track, 'queue')
 
-  const handlePlayNext = (track) => {
-    playNext(track)
-    toast.info('Playing next', track.title)
-  }
+  const handlePlayNext = (track) => enqueueTrackWithFeedback(toast, playNext, track, 'next')
 
   const handleAddToLibrary = async (track) => {
     const id = track.id || track._id

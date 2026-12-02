@@ -6,6 +6,7 @@ import { usePlayerStore } from '../store/playerStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
+import { getTrackSourceType } from '../utils/trackSource.js'
 
 export function useAudioPlayer() {
   const audioRef = useRef(null)
@@ -148,6 +149,7 @@ export function useAudioPlayer() {
               id: snap.trackId,
               _id: snap.trackId,
               type: 'audio',
+              sourceType: 'uploaded',
               title: snap.title || 'Echo',
               artist: snap.artist || 'Unknown Artist',
               album: snap.album || '',
@@ -155,8 +157,12 @@ export function useAudioPlayer() {
               thumbnail: snap.artworkUrl || '',
               duration: snap.durationSec || 0,
             },
+            currentSourceType: 'uploaded',
             trackType: 'audio',
-            queue: prev.queue.filter((item) => (item.id || item._id) !== snap.trackId),
+            queue: prev.queue.filter(
+              (item) =>
+                getTrackSourceType(item) === 'uploaded' && (item.id || item._id) !== snap.trackId,
+            ),
             isPlaying: Boolean(snap.isPlaying),
             currentTime: snap.currentTimeSec || 0,
             duration: snap.durationSec || 0,
@@ -181,6 +187,7 @@ export function useAudioPlayer() {
               id: snap.trackId,
               _id: snap.trackId,
               type: 'audio',
+              sourceType: 'uploaded',
               title: snap.title || 'Echo',
               artist: snap.artist || 'Unknown Artist',
               album: snap.album || '',
@@ -188,6 +195,7 @@ export function useAudioPlayer() {
               thumbnail: snap.artworkUrl || '',
               duration: snap.durationSec || 0,
             },
+            currentSourceType: 'uploaded',
             trackType: 'audio',
             isPlaying: Boolean(snap.isPlaying),
             currentTime: snap.currentTimeSec || 0,
@@ -379,7 +387,7 @@ export function useAudioPlayer() {
     const plugin = getEchoMediaPlugin()
     if (!plugin) return
     const serialized = (queue || [])
-      .filter((item) => item?.type === 'audio')
+      .filter((item) => item?.type === 'audio' && getTrackSourceType(item) === 'uploaded')
       .slice(0, 40)
       .map((item) => {
         const id = item.id || item._id
