@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
+import { findLocalSongPath } from '../utils/localSongs.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
 
 export function useAudioPlayer() {
@@ -322,11 +323,12 @@ export function useAudioPlayer() {
 
       ;(async () => {
         try {
-          const signedStreamUrl = await getAuthenticatedStreamUrl(trackId)
+          const localPath = findLocalSongPath(currentTrack)
+          const streamUrl = localPath || (await getAuthenticatedStreamUrl(trackId))
           if (nativeTrackIdRef.current !== trackId) return
           await plugin.playAudioTrack({
             trackId,
-            streamUrl: signedStreamUrl,
+            streamUrl,
             authToken,
             title: currentTrack.title || 'Echo',
             artist: currentTrack.artist || 'Unknown Artist',
@@ -398,7 +400,7 @@ export function useAudioPlayer() {
         return {
           id,
           type: 'audio',
-          streamUrl: getStreamUrl(id),
+          streamUrl: findLocalSongPath(item) || getStreamUrl(id),
           title: item.title || 'Echo',
           artist: item.artist || 'Unknown Artist',
           album: item.album || '',

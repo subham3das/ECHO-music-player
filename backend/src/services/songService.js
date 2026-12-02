@@ -271,12 +271,12 @@ export async function getSongForUser(songId, userId) {
 
 export async function getSongStreamData(songId, userId) {
   const song = await getSongForUser(songId, userId)
-  if (song.audioFile) {
-    const { filePath, size } = await getFilePath(song.audioFile)
-    return { song, filePath, size }
-  }
-  if (song.sourceType === 'youtube') {
-    return { song, filePath: null, size: song.fileSize || 0 }
+  if (!song.audioFile && song.sourceType === 'youtube') {
+    throw new ApiError(
+      404,
+      'YouTube track audio is stored locally on your Android device',
+      'LOCAL_AUDIO_ONLY',
+    )
   }
   const { filePath, size } = await getFilePath(song.audioFile)
   return { song, filePath, size }

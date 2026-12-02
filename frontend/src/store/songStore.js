@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as songService from '../services/songService.js'
 import { getErrorMessage } from '../utils/errors.js'
+import { deleteNativeLocalSong } from '../utils/localSongs.js'
 import { useFavoriteStore } from './favoriteStore.js'
 import { useLibraryStore } from './libraryStore.js'
 import { usePlayerStore } from './playerStore.js'
@@ -126,7 +127,10 @@ export const useSongStore = create((set, get) => ({
   deleteSong: async (id) => {
     set({ error: null })
     try {
-      await songService.deleteSong(id)
+      await deleteNativeLocalSong(id)
+      if (!String(id).includes('-')) {
+        await songService.deleteSong(id)
+      }
       set((state) => {
         const nextSongs = state.songs.filter((song) => song._id !== id)
         const nextTotal = Math.max(0, state.pagination.total - 1)

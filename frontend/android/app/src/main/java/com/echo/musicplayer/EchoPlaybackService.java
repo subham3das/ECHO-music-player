@@ -32,6 +32,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.media.app.NotificationCompat.MediaStyle;
 import androidx.media.session.MediaButtonReceiver;
 import com.getcapacitor.JSObject;
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -628,11 +629,16 @@ public class EchoPlaybackService extends Service {
                     .build()
             );
 
-            Map<String, String> headers = new HashMap<>();
-            if (!currentAuthToken.isEmpty()) {
-                headers.put("Authorization", "Bearer " + currentAuthToken);
+            String localFilePath = resolveLocalAudioFile(streamUrl, currentTrackId);
+            if (localFilePath != null) {
+                mp.setDataSource(localFilePath);
+            } else {
+                Map<String, String> headers = new HashMap<>();
+                if (!currentAuthToken.isEmpty()) {
+                    headers.put("Authorization", "Bearer " + currentAuthToken);
+                }
+                mp.setDataSource(getApplicationContext(), Uri.parse(streamUrl), headers);
             }
-            mp.setDataSource(getApplicationContext(), Uri.parse(streamUrl), headers);
 
             mp.setOnPreparedListener(player -> {
                 if (player != mediaPlayer) return;
@@ -1192,5 +1198,21 @@ public class EchoPlaybackService extends Service {
 
     private static String nonNull(String value, String fallback) {
         return value == null ? fallback : value;
+    }
+
+    private String resolveLocalAudioFile(String streamUrl, String trackId) {
+        if (streamUrl != null && !streamUrl.isEmpty()) {
+            String candidate = streamUrl;
+            if (candidate.startsWith("file://")) {
+                candidate = Uri.parse(candidate).getPath();
+            }
+            if (candidate != null && candidate.startsWith("/")) {
+                File f = new File(candidate);
+                if (f.isFile() && f.length() > 0L) {
+                    return f.getAbsolutePath();
+                }
+            }
+        }
+        return LocalSongStore.getInstance(getApplicationContext()).findLocalFilePathByAnyId(trackId);
     }
 }

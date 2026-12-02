@@ -13,9 +13,7 @@ import { validateEnv } from '../src/config/env.js'
 import { Song } from '../src/models/Song.js'
 import { YoutubeTrack } from '../src/models/YoutubeTrack.js'
 import { migrateLegacyYoutubeTracksToSongs } from '../src/services/migrationService.js'
-import { getFilePath } from '../src/services/storageService.js'
 import { saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
-import { proxyYoutubeAudioRangeStream } from '../src/services/youtubeStreamService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
@@ -149,21 +147,34 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(firstBody.data.track.sourceType, 'youtube')
     assert.equal(firstBody.data.track.importKind, 'single')
     assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
-    assert.match(firstBody.data.track.audioFile, /^uploads\/audio\//)
-    assert.ok(firstBody.data.track.fileSize > 0)
+    assert.equal(firstBody.data.track.audioFile, '')
 
-    // Verify downloaded YouTube audio exists locally and streams with Range 206 without calling YouTube
-    const storedStat = await getFilePath(firstBody.data.track.audioFile)
-    assert.equal(storedStat.size, firstBody.data.track.fileSize)
-
-    const localStreamRes = await fetch(`${baseUrl}/songs/${firstBody.data.track._id}/stream`, {
-      headers: {
-        Authorization: `Bearer ${ownerToken}`,
-        Range: 'bytes=0-127',
-      },
+    // Backend must not stream or proxy YouTube audio (stored locally on Android)
+    const noProxyRes = await fetch(`${baseUrl}/songs/${firstBody.data.track._id}/stream`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
     })
-    assert.equal(localStreamRes.status, 206)
-    assert.equal((await localStreamRes.arrayBuffer()).byteLength, 128)
+    assert.equal(noProxyRes.status, 404)
+
+    // Metadata sync payload from Android after local download ({ title, artist, youtubeId, duration, thumbnail })
+    const androidSyncRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        youtubeId: 'fJ9rUzIMcZQ',
+        title: 'Bohemian Rhapsody Official Video',
+        artist: 'Queen',
+        duration: 355,
+        thumbnail: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg',
+      }),
+    })
+    const androidSyncBody = await androidSyncRes.json()
+    assert.equal(androidSyncRes.status, 201)
+    assert.equal(androidSyncBody.data.track.youtubeId, 'fJ9rUzIMcZQ')
+    assert.equal(androidSyncBody.data.track.title, 'Bohemian Rhapsody')
+    assert.equal(androidSyncBody.data.track.artist, 'Queen')
 
     const dupRes = await fetch(`${baseUrl}/youtube`, {
       method: 'POST',
@@ -309,7 +320,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(reimportBody.data.tracks.length, 0)
 
     const ownerCount = await Song.countDocuments({ uploadedBy: ownerId, sourceType: 'youtube' })
-    assert.equal(ownerCount, 3)
+    assert.equal(ownerCount, 4)
   })
 
   it('isolates duplicates per user when importing playlists', async () => {
@@ -356,7 +367,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     })
     const libBody = await libRes.json()
     assert.equal(libRes.status, 200)
-    assert.equal(libBody.data.tracks.length, 4)
+    assert.equal(libBody.data.tracks.length, 5)
 
     const types = new Set(libBody.data.tracks.map((t) => t.type))
     assert.equal(types.has('audio'), true)
@@ -371,7 +382,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(playlistTrack.sourcePlaylistName, 'Late Night Coding Mix')
   })
 
-  it('migrates legacy YoutubeTrack documents into unified Song tracks and proxies Range stream', async () => {
+  it('migrates legacy YoutubeTrack documents into unified Song metadata records', async () => {
     const legacy = await YoutubeTrack.create({
       title: 'Kesariya Official Video',
       artist: 'Arijit Singh',
@@ -391,232 +402,5 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.ok(migratedSong)
     assert.equal(migratedSong.sourceType, 'youtube')
     assert.equal(migratedSong.youtubeId, 'BddP6PYo2gs')
-
-    // Verify Range proxy forwarding directly with mocked upstream HTTPS stream
-    const mockReq = { headers: { range: 'bytes=0-4' } }
-    const chunks = []
-    let capturedStatus = null
-    let capturedHeaders = null
-    const mockRes = new EventEmitter()
-    mockRes.headersSent = false
-    mockRes.writeHead = (status, hdrs) => {
-      capturedStatus = status
-      capturedHeaders = hdrs
-      mockRes.headersSent = true
-    }
-    mockRes.write = (c) => {
-      chunks.push(Buffer.from(c))
-      return true
-    }
-    mockRes.end = () => {
-      mockRes.emit('finish')
-    }
-
-    https.request = (_url, _opts, cb) => {
-      const upstreamReq = new EventEmitter()
-      upstreamReq.destroyed = false
-      upstreamReq.destroy = () => {
-        upstreamReq.destroyed = true
-      }
-      upstreamReq.end = () => {
-        const upRes = new EventEmitter()
-        upRes.statusCode = 206
-        upRes.headers = {
-          'content-type': 'audio/mp4',
-          'content-range': 'bytes 0-4/100',
-          'content-length': '5',
-        }
-        upRes.pipe = (dest) => {
-          dest.write(Buffer.from('AUDIO'))
-          dest.end()
-        }
-        upRes.resume = () => {}
-        upRes.destroy = () => {}
-        cb(upRes)
-      }
-      return upstreamReq
-    }
-
-    await new Promise((resolve) => {
-      mockRes.on('finish', resolve)
-      proxyYoutubeAudioRangeStream(mockReq, mockRes, migratedSong, {
-        resolver: async () => ({
-          url: 'https://audio.example.com/stream.m4a',
-          mimeType: 'audio/mp4',
-          contentLength: 100,
-        }),
-      })
-    })
-
-    assert.equal(capturedStatus, 206)
-    assert.equal(capturedHeaders['Content-Range'], 'bytes 0-4/100')
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'AUDIO')
-  })
-
-  it('regenerates fresh YouTube stream URLs on every playback and retries 403/410 with informative errors', async () => {
-    const song = await Song.create({
-      title: 'Fresh Stream Song',
-      artist: 'Echo Tester',
-      sourceType: 'youtube',
-      youtubeId: 'dQw4w9WgXcQ',
-      youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
-      uploadedBy: ownerId,
-    })
-
-    let resolveCount = 0
-    let requestCount = 0
-    https.request = (_url, _opts, cb) => {
-      requestCount += 1
-      const req = new EventEmitter()
-      req.destroyed = false
-      req.destroy = () => {
-        req.destroyed = true
-      }
-      req.end = () => {
-        const upRes = new EventEmitter()
-        if (requestCount === 1) {
-          upRes.statusCode = 403
-          upRes.headers = {}
-          upRes.resume = () => {}
-          cb(upRes)
-          return
-        }
-        upRes.statusCode = 206
-        upRes.headers = {
-          'content-type': 'audio/mp4',
-          'content-range': 'bytes 0-4/100',
-          'content-length': '5',
-        }
-        upRes.pipe = (dest) => {
-          dest.write(Buffer.from('FRESH'))
-          dest.end()
-        }
-        upRes.resume = () => {}
-        upRes.destroy = () => {}
-        cb(upRes)
-      }
-      return req
-    }
-
-    const createMockRes = () => {
-      const res = new EventEmitter()
-      res.headersSent = false
-      res.writableEnded = false
-      res.statusCode = 200
-      res.chunks = []
-      res.writeHead = (s) => {
-        res.statusCode = s
-        res.headersSent = true
-      }
-      res.write = (c) => {
-        res.chunks.push(Buffer.from(c))
-        return true
-      }
-      res.end = (c) => {
-        if (c) res.chunks.push(Buffer.from(c))
-        res.writableEnded = true
-        res.emit('finish')
-      }
-      return res
-    }
-
-    const retryRes = createMockRes()
-    await proxyYoutubeAudioRangeStream(
-      { headers: { range: 'bytes=0-4' } },
-      retryRes,
-      song,
-      {
-        resolver: async (_id, { excludeClients }) => {
-          resolveCount += 1
-          return {
-            url: `https://audio.example.com/attempt-${resolveCount}.m4a`,
-            mimeType: 'audio/mp4',
-            client: excludeClients?.length ? 'YTMUSIC' : 'IOS',
-          }
-        },
-      },
-    )
-
-    assert.equal(resolveCount, 2)
-    assert.equal(retryRes.statusCode, 206)
-    assert.equal(Buffer.concat(retryRes.chunks).toString('utf8'), 'FRESH')
-
-    // Returns structured JSON error instead of empty 502 if upstream keeps returning 410
-    https.request = (_url, _opts, cb) => {
-      const req = new EventEmitter()
-      req.destroyed = false
-      req.destroy = () => {
-        req.destroyed = true
-      }
-      req.end = () => {
-        const upRes = new EventEmitter()
-        upRes.statusCode = 410
-        upRes.headers = {}
-        upRes.resume = () => {}
-        cb(upRes)
-      }
-      return req
-    }
-
-    const failRes = createMockRes()
-    await proxyYoutubeAudioRangeStream(
-      { headers: {} },
-      failRes,
-      song,
-      {
-        resolver: async () => ({
-          url: 'https://audio.example.com/expired.m4a',
-          mimeType: 'audio/mp4',
-          client: 'IOS',
-        }),
-      },
-    )
-
-    assert.equal(failRes.statusCode, 502)
-    const errBody = JSON.parse(Buffer.concat(failRes.chunks).toString('utf8'))
-    assert.equal(errBody.success, false)
-    assert.equal(errBody.code, 'YOUTUBE_UPSTREAM_REJECTED')
-    assert.equal(errBody.upstreamStatus, 410)
-    assert.match(errBody.message, /410/)
-    https.request = originalHttpsRequest
-  })
-
-  it('tracks YouTube import job states (completed & failed) via POST /api/youtube/import', async () => {
-    // Unavailable video -> job reaches Failed with clear message
-    const startFailRes = await fetch(`${baseUrl}/youtube/import`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${ownerToken}`,
-      },
-      body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=5qap5aO4i9A' }),
-    })
-    assert.equal(startFailRes.status, 202)
-    const { job: initialFailJob } = (await startFailRes.json()).data
-    assert.equal(initialFailJob.state, 'processing_link')
-
-    let failJob = initialFailJob
-    for (let i = 0; i < 40 && failJob.state !== 'failed' && failJob.state !== 'completed'; i++) {
-      await new Promise((r) => setTimeout(r, 150))
-      const pollRes = await fetch(`${baseUrl}/youtube/import/${initialFailJob.jobId}`, {
-        headers: { Authorization: `Bearer ${ownerToken}` },
-      })
-      assert.equal(pollRes.status, 200)
-      failJob = (await pollRes.json()).data.job
-    }
-    assert.equal(failJob.state, 'failed')
-    assert.equal(failJob.label, 'Failed')
-    assert.match(failJob.error, /unavailable/i)
-
-    // Invalid URL rejected synchronously with 400
-    const badRes = await fetch(`${baseUrl}/youtube/import`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${ownerToken}`,
-      },
-      body: JSON.stringify({ url: 'https://vimeo.com/12345' }),
-    })
-    assert.equal(badRes.status, 400)
   })
 })

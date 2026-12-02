@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as libraryService from '../services/libraryService.js'
 import { getErrorMessage } from '../utils/errors.js'
+import { fetchNativeLocalSongs, mergeLibraryWithLocalSongs } from '../utils/localSongs.js'
 
 export const useLibraryStore = create((set) => ({
   tracks: [],
@@ -45,11 +46,18 @@ export const useLibraryStore = create((set) => ({
 
   fetchLibrary: async (params = {}) => {
     set({ isLoading: true, error: null })
+    const localSongs = await fetchNativeLocalSongs()
     try {
       const tracks = await libraryService.getLibrary(params)
-      set({ tracks: tracks || [], isLoading: false })
-      return tracks
+      const merged = mergeLibraryWithLocalSongs(tracks || [], localSongs)
+      set({ tracks: merged, isLoading: false })
+      return merged
     } catch (error) {
+      if (localSongs.length > 0) {
+        const offlineTracks = mergeLibraryWithLocalSongs([], localSongs)
+        set({ tracks: offlineTracks, isLoading: false, error: null })
+        return offlineTracks
+      }
       const message = getErrorMessage(error, 'Failed to load library.')
       set({ isLoading: false, error: message })
       throw error

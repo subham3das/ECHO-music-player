@@ -106,7 +106,7 @@ describe('Echo YouTube Library, Mixed Queue, Playlists & Settings Integration', 
     const audioSong = await useSongStore.getState().uploadSong(form)
 
     const progressEvents = []
-    const savedResult = await useYoutubeStore.getState().importTrackWithProgress(
+    const savedResult = await useYoutubeStore.getState().downloadAndSyncTrack(
       {
         youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
         title: 'Synth Live Set',
@@ -116,17 +116,29 @@ describe('Echo YouTube Library, Mixed Queue, Playlists & Settings Integration', 
     )
     assert.equal(savedResult.type, 'single')
     assert.ok(progressEvents.length >= 2)
-    assert.equal(progressEvents[progressEvents.length - 1].label, 'Completed')
+    assert.equal(progressEvents[progressEvents.length - 1].label, 'Added to Library')
     const ytTrack = savedResult.track
     assert.equal(ytTrack.youtubeId, 'dQw4w9WgXcQ')
-    assert.match(ytTrack.audioFile, /^uploads\/audio\//)
 
-    const token = useAuthStore.getState().token
-    const ytStreamRes = await fetch(`${process.env.VITE_API_URL}/songs/${ytTrack._id}/stream`, {
-      headers: { Authorization: `Bearer ${token}`, Range: 'bytes=0-63' },
-    })
-    assert.equal(ytStreamRes.status, 206)
-    assert.equal((await ytStreamRes.arrayBuffer()).byteLength, 64)
+    const { mergeLibraryWithLocalSongs } = await import('../src/utils/localSongs.js')
+    const merged = mergeLibraryWithLocalSongs([ytTrack], [
+      {
+        id: 'local-uuid-1',
+        remoteSongId: ytTrack._id,
+        youtubeId: 'dQw4w9WgXcQ',
+        youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+        title: ytTrack.title,
+        artist: ytTrack.artist,
+        thumbnail: ytTrack.thumbnail,
+        duration: 213,
+        localFilePath: '/data/user/0/com.echo.musicplayer/files/echo_downloads/dQw4w9WgXcQ.m4a',
+        downloadedAt: new Date().toISOString(),
+      },
+    ])
+    assert.equal(
+      merged[0].localFilePath,
+      '/data/user/0/com.echo.musicplayer/files/echo_downloads/dQw4w9WgXcQ.m4a',
+    )
 
     await useYoutubeStore.getState().fetchTracks()
     assert.equal(useYoutubeStore.getState().tracks.length, 1)
