@@ -1,4 +1,5 @@
-import { API_URL, api } from './api.js'
+import { getEchoMediaPlugin } from '../utils/nativeBridge.js'
+import { API_URL, api, getStoredToken } from './api.js'
 
 export function getStreamUrl(songId) {
   return `${API_URL}/songs/${songId}/stream`
@@ -24,6 +25,64 @@ export async function uploadSong(formData, onUploadProgress) {
     },
   })
   return response.data.data.song
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const str = String(reader.result || '')
+      const comma = str.indexOf(',')
+      resolve(comma >= 0 ? str.slice(comma + 1) : str)
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function uploadSongNative(payload, onUploadProgress) {
+  const plugin = getEchoMediaPlugin()
+  if (!plugin) {
+    throw new Error('Native Android upload plugin unavailable.')
+  }
+
+  let coverBase64 = ''
+  let coverFileName = ''
+  let coverMimeType = ''
+  if (payload.coverFile) {
+    coverBase64 = await fileToBase64(payload.coverFile)
+    coverFileName = payload.coverFile.name || 'cover.jpg'
+    coverMimeType = payload.coverFile.type || 'image/jpeg'
+  }
+
+  let sub = null
+  if (onUploadProgress) {
+    sub = await plugin.addListener('nativeUploadProgress', (evt) => {
+      if (typeof evt?.percent === 'number') {
+        onUploadProgress(evt.percent)
+      }
+    })
+  }
+
+  try {
+    const result = await plugin.uploadAudioNative({
+      fileUri: payload.fileUri,
+      uploadUrl: `${API_URL}/songs/upload`,
+      authToken: getStoredToken() || '',
+      fileName: payload.fileName || 'track.mp3',
+      mimeType: payload.mimeType || 'audio/mpeg',
+      fileSize: Number(payload.fileSize) || 0,
+      title: payload.title || '',
+      artist: payload.artist || '',
+      album: payload.album || '',
+      coverBase64,
+      coverFileName,
+      coverMimeType,
+    })
+    return result?.data?.song || result?.song
+  } finally {
+    await sub?.remove?.().catch(() => {})
+  }
 }
 
 export async function updateSong(id, payload) {

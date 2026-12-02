@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useThemeStore } from '../../store/useThemeStore'
+import { syncNativeStatusBar } from '../../utils/nativeBridge.js'
 
 export function ThemeSync() {
   const mode = useThemeStore((state) => state.mode)
@@ -8,6 +9,7 @@ export function ThemeSync() {
     const root = document.documentElement
     root.classList.remove('dark', 'light')
     root.classList.add(mode)
+    syncNativeStatusBar(mode)
   }, [mode])
 
   return null

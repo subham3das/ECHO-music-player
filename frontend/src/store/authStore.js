@@ -125,7 +125,16 @@ export const useAuthStore = create()(
             isInitializing: false,
             error: null,
           })
-        } catch {
+        } catch (error) {
+          const isAuthRejection = error?.status === 401 || error?.status === 403
+          if (!isAuthRejection && get().user) {
+            set({
+              token: storedToken,
+              isAuthenticated: true,
+              isInitializing: false,
+            })
+            return
+          }
           authService.logout()
           set({
             user: null,

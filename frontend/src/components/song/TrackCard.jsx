@@ -150,7 +150,13 @@ export function TrackCard({
         )}
       >
         {artwork ? (
-          <img src={artwork} alt={track.title} className="h-full w-full object-cover" />
+          <img
+            src={artwork}
+            alt={track.title}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-echo-muted">
             {isYoutube ? (

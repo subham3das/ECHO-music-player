@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { NativeShellBridge } from '../components/common/NativeShellBridge'
 import { Loader } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { AuthenticatedLayout } from '../layouts/AuthenticatedLayout'
@@ -21,6 +22,7 @@ const Settings = lazy(() => import('../pages/Settings').then((m) => ({ default: 
 export function AppRoutes() {
   return (
     <BrowserRouter>
+      <NativeShellBridge />
       <Suspense fallback={<Loader fullScreen size="lg" label="Loading Echo..." />}>
         <Routes>
           <Route path={ROUTES.LOGIN} element={<Login />} />

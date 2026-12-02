@@ -12,12 +12,15 @@ const MODE_TABS = [
   { label: 'Import Playlist', value: 'playlist' },
 ]
 
-export function AddYoutubeModal({ isOpen, onClose, onSuccess }) {
+export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' }) {
   const saveTrack = useYoutubeStore((state) => state.saveTrack)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const toast = useToast()
 
-  const [mode, setMode] = useState('single')
+  const [manualMode, setManualMode] = useState(null)
+  const mode =
+    manualMode ||
+    (initialUrl && detectYoutubeUrlType(initialUrl) === 'playlist' ? 'playlist' : 'single')
   const [submitError, setSubmitError] = useState(null)
   const [importSummary, setImportSummary] = useState(null)
 
@@ -40,14 +43,14 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess }) {
 
   useEffect(() => {
     if (!isOpen) return
-    reset({ url: '', title: '', channel: '' })
-  }, [isOpen, reset])
+    reset({ url: initialUrl || '', title: '', channel: '' })
+  }, [isOpen, initialUrl, reset])
 
   const handleClose = () => {
     if (isSubmitting) return
     setSubmitError(null)
     setImportSummary(null)
-    setMode('single')
+    setManualMode(null)
     onClose()
   }
 
@@ -125,7 +128,7 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess }) {
           activeValue={mode}
           onChange={(next) => {
             if (!isSubmitting) {
-              setMode(next)
+              setManualMode(next)
               setSubmitError(null)
               setImportSummary(null)
             }

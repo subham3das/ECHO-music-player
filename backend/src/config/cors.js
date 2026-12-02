@@ -1,5 +1,11 @@
 import { getEnv } from './env.js'
 
+const CAPACITOR_ORIGINS = new Set([
+  'http://localhost',
+  'https://localhost',
+  'capacitor://localhost',
+])
+
 export const corsOptions = {
   origin(origin, callback) {
     const allowedOrigins = getEnv()
@@ -7,7 +13,7 @@ export const corsOptions = {
       .map((item) => item.trim())
       .filter(Boolean)
 
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (!origin || allowedOrigins.includes(origin) || CAPACITOR_ORIGINS.has(origin)) {
       callback(null, true)
       return
     }

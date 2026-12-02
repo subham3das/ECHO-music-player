@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAudioPlayer } from '../../hooks/useAudioPlayer'
+import { useMediaSession } from '../../hooks/useMediaSession'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { ExpandedPlayer } from './ExpandedPlayer'
@@ -21,6 +22,7 @@ function isEditableTarget(target) {
 
 export function PlayerProvider({ children }) {
   useAudioPlayer()
+  useMediaSession()
 
   useEffect(() => {
     if (!useFavoriteStore.getState().hasLoaded) {

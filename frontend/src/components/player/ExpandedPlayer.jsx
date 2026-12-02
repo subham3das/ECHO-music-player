@@ -85,7 +85,12 @@ export function ExpandedPlayer() {
           role="dialog"
           aria-modal="true"
           aria-label="Expanded audio player"
-          className="fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-echo-bg echo-glow px-6 pt-4 pb-5"
+          className={cn(
+            'fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto px-6 pt-4 pb-5',
+            currentTrack.type === 'youtube'
+              ? 'bg-echo-bg echo-glow md:bg-transparent md:[background-image:none]'
+              : 'bg-echo-bg echo-glow',
+          )}
         >
           <div className="mx-auto flex w-full max-w-md items-center justify-between">
             <Button

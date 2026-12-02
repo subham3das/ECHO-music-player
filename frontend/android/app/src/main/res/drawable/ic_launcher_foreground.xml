@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner border glow -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,22 H78 A8,8 0 0 1 86,30 V78 A8,8 0 0 1 78,86 H30 A8,8 0 0 1 22,78 V30 A8,8 0 0 1 30,22 Z"
+        android:strokeWidth="2.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="86"
+                android:endY="86"
+                android:startX="22"
+                android:startY="22"
+                android:type="linear">
+                <item android:color="#777C3AED" android:offset="0.0" />
+                <item android:color="#7706B6D4" android:offset="0.55" />
+                <item android:color="#77FF6B6B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Echo resonance arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,56 A20,20 0 0 1 74,56"
+        android:strokeLineCap="round"
+        android:strokeWidth="6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="74"
+                android:endY="56"
+                android:startX="34"
+                android:startY="36"
+                android:type="linear">
+                <item android:color="#FF7C3AED" android:offset="0.0" />
+                <item android:color="#FF06B6D4" android:offset="0.55" />
+                <item android:color="#FFFF6B6B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Echo equalizer bars -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,62 V54 M54,67 V46 M65,64 V51"
+        android:strokeColor="#FFFAFAFA"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+</vector>

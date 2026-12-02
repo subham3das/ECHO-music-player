@@ -133,7 +133,7 @@ export function AuthenticatedLayout() {
       </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col md:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-echo-border bg-echo-bg/75 px-4 backdrop-blur-xl md:hidden">
+        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-echo-border bg-echo-bg/75 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl md:hidden">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"

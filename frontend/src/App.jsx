@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
+import { OfflineBanner } from './components/common/OfflineBanner'
 import { ThemeSync } from './components/common/ThemeSync'
 import { ToastContainer } from './components/common/ToastContainer'
 import { AppRoutes } from './routes/AppRoutes'
@@ -18,6 +19,7 @@ export function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ThemeSync />
+        <OfflineBanner />
         <AppRoutes />
         <ToastContainer />
       </QueryClientProvider>

@@ -88,6 +88,24 @@ export const useSongStore = create((set, get) => ({
     }
   },
 
+  uploadNativeSong: async (payload, onProgress) => {
+    set({ isUploading: true, uploadProgress: 0, error: null })
+    try {
+      const song = await songService.uploadSongNative(payload, (percent) => {
+        set({ uploadProgress: percent })
+        onProgress?.(percent)
+      })
+      await get().fetchSongs()
+      useLibraryStore.getState().fetchLibrary().catch(() => {})
+      set({ isUploading: false, uploadProgress: 100 })
+      return song
+    } catch (error) {
+      const message = getErrorMessage(error, 'Failed to upload song.')
+      set({ isUploading: false, uploadProgress: 0, error: message })
+      throw error
+    }
+  },
+
   updateSong: async (id, payload) => {
     set({ error: null })
     try {

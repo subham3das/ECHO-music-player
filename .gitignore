@@ -12,3 +12,9 @@ logs
 .vscode/*
 !.vscode/extensions.json
 .idea
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/capacitor-cordova-android-plugins/build/
+*.jks
+*.keystore

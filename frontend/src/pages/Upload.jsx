@@ -20,19 +20,24 @@ import {
   validateAudioFile,
   validateCoverImageFile,
 } from '../utils/format'
+import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
+import { consumeShareIntent, subscribeShareIntents } from '../utils/shareIntent.js'
 
 export function Upload() {
   const isUploading = useSongStore((state) => state.isUploading)
   const uploadProgress = useSongStore((state) => state.uploadProgress)
   const uploadSong = useSongStore((state) => state.uploadSong)
+  const uploadNativeSong = useSongStore((state) => state.uploadNativeSong)
   const toast = useToast()
 
   const fileInputRef = useRef(null)
   const coverInputRef = useRef(null)
   const coverPreviewUrlRef = useRef('')
+  const sharedHandlerRef = useRef(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isCoverDragging, setIsCoverDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState(null)
+  const [nativeAudio, setNativeAudio] = useState(null)
   const [coverFile, setCoverFile] = useState(null)
   const [coverPreviewUrl, setCoverPreviewUrl] = useState('')
   const [coverError, setCoverError] = useState(null)
@@ -78,24 +83,73 @@ export function Upload() {
     audio.src = audioUrl
   }
 
+  const handleNativeAudioMeta = (meta) => {
+    setUploadedSong(null)
+    const candidate = {
+      name: meta.fileName || 'track.mp3',
+      size: Number(meta.size) || 0,
+      type: meta.mimeType || 'audio/mpeg',
+    }
+    const err = validateAudioFile(candidate)
+    if (err) {
+      setValidationError(err)
+      setSelectedFile(null)
+      setNativeAudio(null)
+      setDurationPreview(0)
+      return
+    }
+    const parsed = parseFilenamePreview(candidate.name)
+    setValidationError(null)
+    setSelectedFile(null)
+    setNativeAudio({
+      fileUri: meta.fileUri,
+      name: candidate.name,
+      size: candidate.size,
+      type: candidate.type,
+    })
+    setTitle(parsed.title)
+    setArtist(parsed.artist)
+    setAlbum('')
+    setDurationPreview(0)
+  }
+
   const handleFileSelect = (file) => {
     setUploadedSong(null)
     const err = validateAudioFile(file)
     if (err) {
       setValidationError(err)
       setSelectedFile(null)
+      setNativeAudio(null)
       setDurationPreview(0)
       return
     }
 
     const parsed = parseFilenamePreview(file.name)
     setValidationError(null)
+    setNativeAudio(null)
     setSelectedFile(file)
     setTitle(parsed.title)
     setArtist(parsed.artist)
     setAlbum('')
     probeAudioDuration(file)
   }
+
+  useEffect(() => {
+    sharedHandlerRef.current = handleNativeAudioMeta
+  })
+
+  useEffect(() => {
+    const consumePendingAudio = () => {
+      const shared = consumeShareIntent('audio')
+      if (!shared?.fileUri) return
+      sharedHandlerRef.current?.(shared)
+    }
+
+    consumePendingAudio()
+    return subscribeShareIntents((payload) => {
+      if (payload?.type === 'audio') consumePendingAudio()
+    })
+  }, [])
 
   const handleCoverSelect = (file) => {
     const err = validateCoverImageFile(file)
@@ -121,6 +175,7 @@ export function Upload() {
   const clearSelection = () => {
     revokeCoverPreview()
     setSelectedFile(null)
+    setNativeAudio(null)
     setCoverFile(null)
     setCoverPreviewUrl('')
     setCoverError(null)
@@ -133,22 +188,54 @@ export function Upload() {
     if (coverInputRef.current) coverInputRef.current.value = ''
   }
 
+  const handleBrowseClick = async () => {
+    if (isUploading) return
+    if (isNativeAndroid()) {
+      const plugin = getEchoMediaPlugin()
+      if (plugin) {
+        try {
+          const picked = await plugin.pickAudioFile()
+          if (picked && !picked.cancelled && picked.fileUri) {
+            handleNativeAudioMeta(picked)
+          }
+          return
+        } catch {
+          // Fallback to hidden file input if native picker errors
+        }
+      }
+    }
+    fileInputRef.current?.click()
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!selectedFile) {
+    if (!selectedFile && !nativeAudio) {
       setValidationError('Please select an audio file to upload.')
       return
     }
 
-    const formData = new FormData()
-    formData.append('audio', selectedFile)
-    if (coverFile) formData.append('coverImage', coverFile)
-    if (title.trim()) formData.append('title', title.trim())
-    if (artist.trim()) formData.append('artist', artist.trim())
-    if (album.trim()) formData.append('album', album.trim())
-
     try {
-      const song = await uploadSong(formData)
+      let song
+      if (nativeAudio) {
+        song = await uploadNativeSong({
+          fileUri: nativeAudio.fileUri,
+          fileName: nativeAudio.name,
+          mimeType: nativeAudio.type,
+          fileSize: nativeAudio.size,
+          coverFile,
+          title: title.trim(),
+          artist: artist.trim(),
+          album: album.trim(),
+        })
+      } else {
+        const formData = new FormData()
+        formData.append('audio', selectedFile)
+        if (coverFile) formData.append('coverImage', coverFile)
+        if (title.trim()) formData.append('title', title.trim())
+        if (artist.trim()) formData.append('artist', artist.trim())
+        if (album.trim()) formData.append('album', album.trim())
+        song = await uploadSong(formData)
+      }
       setUploadedSong(song)
       toast.success('Upload complete', `${song.title} added to your library.`)
       clearSelection()
@@ -158,6 +245,8 @@ export function Upload() {
       toast.error('Upload failed', message)
     }
   }
+
+  const activeAudio = selectedFile || nativeAudio
 
   return (
     <section className="mx-auto max-w-3xl space-y-6">
@@ -178,11 +267,11 @@ export function Upload() {
           <div
             role="button"
             tabIndex={0}
-            onClick={() => !isUploading && fileInputRef.current?.click()}
+            onClick={handleBrowseClick}
             onKeyDown={(e) => {
               if ((e.key === 'Enter' || e.key === ' ') && !isUploading) {
                 e.preventDefault()
-                fileInputRef.current?.click()
+                handleBrowseClick()
               }
             }}
             onDragOver={(e) => {
@@ -221,7 +310,7 @@ export function Upload() {
             </p>
           </div>
 
-          {selectedFile && (
+          {activeAudio && (
             <div className="space-y-5 rounded-2xl border border-echo-border bg-echo-surface/70 p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3 border-b border-echo-border pb-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -230,10 +319,10 @@ export function Upload() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-echo-text">
-                      {selectedFile.name}
+                      {activeAudio.name}
                     </p>
                     <p className="text-xs text-echo-muted">
-                      {formatFileSize(selectedFile.size)} · {selectedFile.type || 'Audio'}
+                      {formatFileSize(activeAudio.size)} · {activeAudio.type || 'Audio'}
                     </p>
                   </div>
                 </div>

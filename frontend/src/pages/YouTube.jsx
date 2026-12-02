@@ -14,6 +14,7 @@ import { useToast } from '../hooks/useToast'
 import { useLibraryStore } from '../store/libraryStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useYoutubeStore } from '../store/youtubeStore.js'
+import { consumeShareIntent, subscribeShareIntents } from '../utils/shareIntent.js'
 
 function toPlayerYoutubeTrack(track) {
   const artwork = track.coverImage || track.thumbnail || ''
@@ -47,12 +48,27 @@ export function YouTube() {
 
   const toast = useToast()
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [sharedYoutubeUrl, setSharedYoutubeUrl] = useState('')
   const [trackToDelete, setTrackToDelete] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
     fetchTracks().catch(() => {})
   }, [fetchTracks])
+
+  useEffect(() => {
+    const consumePending = () => {
+      const shared = consumeShareIntent('youtube')
+      if (shared?.url) {
+        setSharedYoutubeUrl(shared.url)
+        setIsAddOpen(true)
+      }
+    }
+    consumePending()
+    return subscribeShareIntents((payload) => {
+      if (payload?.type === 'youtube') consumePending()
+    })
+  }, [])
 
   const normalizedTracks = tracks.map(toPlayerYoutubeTrack)
 
@@ -152,7 +168,14 @@ export function YouTube() {
         </div>
       )}
 
-      <AddYoutubeModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} />
+      <AddYoutubeModal
+        isOpen={isAddOpen}
+        initialUrl={sharedYoutubeUrl}
+        onClose={() => {
+          setIsAddOpen(false)
+          setSharedYoutubeUrl('')
+        }}
+      />
 
       <Modal
         isOpen={Boolean(trackToDelete)}
