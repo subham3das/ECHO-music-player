@@ -436,4 +436,131 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(capturedHeaders['Content-Range'], 'bytes 0-4/100')
     assert.equal(Buffer.concat(chunks).toString('utf8'), 'AUDIO')
   })
+
+  it('regenerates fresh YouTube stream URLs on every playback and retries 403/410 with informative errors', async () => {
+    const song = await Song.create({
+      title: 'Fresh Stream Song',
+      artist: 'Echo Tester',
+      sourceType: 'youtube',
+      youtubeId: 'dQw4w9WgXcQ',
+      youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+      uploadedBy: ownerId,
+    })
+
+    let resolveCount = 0
+    let requestCount = 0
+    https.request = (_url, _opts, cb) => {
+      requestCount += 1
+      const req = new EventEmitter()
+      req.destroyed = false
+      req.destroy = () => {
+        req.destroyed = true
+      }
+      req.end = () => {
+        const upRes = new EventEmitter()
+        if (requestCount === 1) {
+          upRes.statusCode = 403
+          upRes.headers = {}
+          upRes.resume = () => {}
+          cb(upRes)
+          return
+        }
+        upRes.statusCode = 206
+        upRes.headers = {
+          'content-type': 'audio/mp4',
+          'content-range': 'bytes 0-4/100',
+          'content-length': '5',
+        }
+        upRes.pipe = (dest) => {
+          dest.write(Buffer.from('FRESH'))
+          dest.end()
+        }
+        upRes.resume = () => {}
+        upRes.destroy = () => {}
+        cb(upRes)
+      }
+      return req
+    }
+
+    const createMockRes = () => {
+      const res = new EventEmitter()
+      res.headersSent = false
+      res.writableEnded = false
+      res.statusCode = 200
+      res.chunks = []
+      res.writeHead = (s) => {
+        res.statusCode = s
+        res.headersSent = true
+      }
+      res.write = (c) => {
+        res.chunks.push(Buffer.from(c))
+        return true
+      }
+      res.end = (c) => {
+        if (c) res.chunks.push(Buffer.from(c))
+        res.writableEnded = true
+        res.emit('finish')
+      }
+      return res
+    }
+
+    const retryRes = createMockRes()
+    await proxyYoutubeAudioRangeStream(
+      { headers: { range: 'bytes=0-4' } },
+      retryRes,
+      song,
+      {
+        resolver: async (_id, { excludeClients }) => {
+          resolveCount += 1
+          return {
+            url: `https://audio.example.com/attempt-${resolveCount}.m4a`,
+            mimeType: 'audio/mp4',
+            client: excludeClients?.length ? 'YTMUSIC' : 'IOS',
+          }
+        },
+      },
+    )
+
+    assert.equal(resolveCount, 2)
+    assert.equal(retryRes.statusCode, 206)
+    assert.equal(Buffer.concat(retryRes.chunks).toString('utf8'), 'FRESH')
+
+    // Returns structured JSON error instead of empty 502 if upstream keeps returning 410
+    https.request = (_url, _opts, cb) => {
+      const req = new EventEmitter()
+      req.destroyed = false
+      req.destroy = () => {
+        req.destroyed = true
+      }
+      req.end = () => {
+        const upRes = new EventEmitter()
+        upRes.statusCode = 410
+        upRes.headers = {}
+        upRes.resume = () => {}
+        cb(upRes)
+      }
+      return req
+    }
+
+    const failRes = createMockRes()
+    await proxyYoutubeAudioRangeStream(
+      { headers: {} },
+      failRes,
+      song,
+      {
+        resolver: async () => ({
+          url: 'https://audio.example.com/expired.m4a',
+          mimeType: 'audio/mp4',
+          client: 'IOS',
+        }),
+      },
+    )
+
+    assert.equal(failRes.statusCode, 502)
+    const errBody = JSON.parse(Buffer.concat(failRes.chunks).toString('utf8'))
+    assert.equal(errBody.success, false)
+    assert.equal(errBody.code, 'YOUTUBE_UPSTREAM_REJECTED')
+    assert.equal(errBody.upstreamStatus, 410)
+    assert.match(errBody.message, /410/)
+  })
 })
