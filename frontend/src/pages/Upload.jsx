@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, FileAudio, ImagePlus, Music2, Trash2, Upload as UploadIcon, X } from 'lucide-react'
+import { CheckCircle2, FileAudio, ImagePlus, Link2, Music2, Trash2, Upload as UploadIcon, Video, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { AddYoutubeModal } from '../components/youtube/AddYoutubeModal'
 import {
   Button,
   Card,
@@ -50,6 +51,7 @@ export function Upload() {
   const [album, setAlbum] = useState('')
   const [validationError, setValidationError] = useState(null)
   const [uploadedSong, setUploadedSong] = useState(null)
+  const [isYoutubeModalOpen, setIsYoutubeModalOpen] = useState(false)
 
   useEffect(() => {
     return () => {
@@ -553,6 +555,52 @@ export function Upload() {
           </div>
         </Card>
       )}
+
+      <Card
+        variant="glass"
+        className="flex flex-col gap-4 border-echo-border/80 bg-gradient-to-r from-echo-highlight/5 via-echo-surface/70 to-echo-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-echo-highlight/15 text-echo-highlight">
+            <Video className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-echo-text">
+                Don&apos;t have an audio file? Share a YouTube URL instead
+              </h2>
+              <span className="rounded-full bg-echo-highlight/15 px-2 py-0.5 text-[10px] font-medium text-echo-highlight">
+                ▶ Community Links
+              </span>
+            </div>
+            <p className="text-xs text-echo-muted">
+              Paste a YouTube song or playlist link to share it with Echo listeners for in-app playback — kept separate from Echo Library audio.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            leftIcon={<Link2 className="h-3.5 w-3.5" />}
+            onClick={() => setIsYoutubeModalOpen(true)}
+          >
+            Share YouTube Link
+          </Button>
+          <Link to={ROUTES.YOUTUBE}>
+            <Button type="button" variant="outline" size="sm">
+              Community Links
+            </Button>
+          </Link>
+        </div>
+      </Card>
+
+      <AddYoutubeModal
+        isOpen={isYoutubeModalOpen}
+        onClose={() => setIsYoutubeModalOpen(false)}
+      />
     </section>
   )
 }
