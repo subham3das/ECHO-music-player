@@ -271,6 +271,10 @@ export async function getSongForUser(songId, userId) {
 
 export async function getSongStreamData(songId, userId) {
   const song = await getSongForUser(songId, userId)
+  if (song.audioFile) {
+    const { filePath, size } = await getFilePath(song.audioFile)
+    return { song, filePath, size }
+  }
   if (song.sourceType === 'youtube') {
     return { song, filePath: null, size: song.fileSize || 0 }
   }
@@ -284,8 +288,8 @@ export async function getSongCoverData(filename) {
 
 export async function deleteUserSong(songId, userId) {
   const song = await getSongForUser(songId, userId)
-  if (song.sourceType !== 'youtube' && song.audioFile) {
-    await deleteFile(song.audioFile)
+  if (song.audioFile) {
+    await deleteFile(song.audioFile).catch(() => {})
   }
   await deleteCoverArtwork(song.coverImage).catch(() => {})
   await song.deleteOne()

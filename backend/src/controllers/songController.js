@@ -135,7 +135,7 @@ export const getStreamToken = asyncHandler(async (req, res) => {
 
 export const streamSong = asyncHandler(async (req, res) => {
   const { song, filePath, size } = await getSongStreamData(req.params.id, req.user._id)
-  if (song.sourceType === 'youtube') {
+  if (!filePath && song.sourceType === 'youtube') {
     await proxyYoutubeAudioRangeStream(req, res, song)
     return
   }

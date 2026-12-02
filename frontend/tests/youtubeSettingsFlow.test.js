@@ -105,14 +105,28 @@ describe('Echo YouTube Library, Mixed Queue, Playlists & Settings Integration', 
     form.append('title', 'Local Beat')
     const audioSong = await useSongStore.getState().uploadSong(form)
 
-    const savedResult = await useYoutubeStore.getState().saveTrack({
-      youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
-      title: 'Synth Live Set',
-      channel: 'Echo Live',
-    })
+    const progressEvents = []
+    const savedResult = await useYoutubeStore.getState().importTrackWithProgress(
+      {
+        youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+        title: 'Synth Live Set',
+        channel: 'Echo Live',
+      },
+      (job) => progressEvents.push(job),
+    )
     assert.equal(savedResult.type, 'single')
+    assert.ok(progressEvents.length >= 2)
+    assert.equal(progressEvents[progressEvents.length - 1].label, 'Completed')
     const ytTrack = savedResult.track
     assert.equal(ytTrack.youtubeId, 'dQw4w9WgXcQ')
+    assert.match(ytTrack.audioFile, /^uploads\/audio\//)
+
+    const token = useAuthStore.getState().token
+    const ytStreamRes = await fetch(`${process.env.VITE_API_URL}/songs/${ytTrack._id}/stream`, {
+      headers: { Authorization: `Bearer ${token}`, Range: 'bytes=0-63' },
+    })
+    assert.equal(ytStreamRes.status, 206)
+    assert.equal((await ytStreamRes.arrayBuffer()).byteLength, 64)
 
     await useYoutubeStore.getState().fetchTracks()
     assert.equal(useYoutubeStore.getState().tracks.length, 1)

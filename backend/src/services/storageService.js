@@ -9,6 +9,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_UPLOADS_ROOT = path.resolve(__dirname, '../../uploads')
 
 const ALLOWED_EXTENSIONS = new Set(['.mp3', '.wav', '.flac', '.m4a'])
+const AUDIO_MIME_EXT = {
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+  'audio/m4a': '.m4a',
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/wav': '.wav',
+  'audio/flac': '.flac',
+  'audio/webm': '.webm',
+  'audio/ogg': '.ogg',
+}
 const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 const COVER_MIME_EXT = {
   'image/jpeg': '.jpg',
@@ -89,6 +100,39 @@ export async function uploadFile({ buffer, filePath: diskPath, filename, origina
     key,
     filePath: resolved,
     size: buffer.length,
+  }
+}
+
+export async function saveAudioFromStreamWriter({ writeToFile, mimeType = 'audio/mp4' }) {
+  const normalizedMime = String(mimeType || '').split(';')[0].trim().toLowerCase()
+  const ext = AUDIO_MIME_EXT[normalizedMime] || '.m4a'
+  const name = `${crypto.randomUUID()}${ext}`
+  const key = `uploads/audio/${name}`
+  const { resolved } = resolveSafePath(key)
+  const tempPath = `${resolved}.part`
+
+  try {
+    await fs.mkdir(path.dirname(resolved), { recursive: true })
+    await writeToFile(tempPath)
+    await fs.rename(tempPath, resolved)
+    const stat = await fs.stat(resolved)
+    if (!stat.size) {
+      throw new ApiError(502, 'Downloaded YouTube audio file was empty', 'YOUTUBE_DOWNLOAD_EMPTY')
+    }
+    return {
+      key,
+      filePath: resolved,
+      size: stat.size,
+    }
+  } catch (error) {
+    await fs.unlink(tempPath).catch(() => {})
+    await fs.unlink(resolved).catch(() => {})
+    if (error instanceof ApiError) throw error
+    throw new ApiError(
+      500,
+      `Failed to store downloaded audio: ${error?.message || 'storage error'}`,
+      'STORAGE_ERROR',
+    )
   }
 }
 

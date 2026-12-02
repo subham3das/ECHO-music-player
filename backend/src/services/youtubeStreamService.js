@@ -166,14 +166,17 @@ function classifyPlayabilityFailure(lastStatus, lastReason, lastErrorMessage) {
   const status = String(lastStatus || '').toUpperCase()
   const reason = lastReason || lastErrorMessage || ''
 
+  if (/private/i.test(reason)) {
+    return new ApiError(403, 'This YouTube video is private and cannot be downloaded', 'YOUTUBE_PRIVATE_VIDEO')
+  }
   if (status === 'LOGIN_REQUIRED') {
     return new ApiError(
       503,
-      `YouTube blocked stream extraction (${reason || 'verification required'})`,
+      `YouTube blocked audio extraction (${reason || 'verification required'})`,
       'YOUTUBE_VERIFICATION_REQUIRED',
     )
   }
-  if (status === 'UNPLAYABLE' || status === 'ERROR' || status === 'LIVE_STREAM_OFFLINE') {
+  if (status === 'UNPLAYABLE' || status === 'ERROR' || status === 'LIVE_STREAM_OFFLINE' || /unavailable/i.test(reason)) {
     return new ApiError(
       422,
       `YouTube video is unavailable (${reason || status})`,

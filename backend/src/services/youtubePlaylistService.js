@@ -1,8 +1,11 @@
 import https from 'node:https'
 import { Song } from '../models/Song.js'
 import { ApiError } from '../utils/ApiError.js'
+import { logger } from '../utils/logger.js'
 import { extractYoutubePlaylistId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
+import { deleteFile } from './storageService.js'
+import { downloadYoutubeAudio } from './youtubeDownloadService.js'
 
 const MAX_HEADER_SIZE = 131072
 
@@ -168,7 +171,17 @@ export async function importYoutubePlaylistForUser({
   userId,
   url,
   playlistFetcher = fetchYoutubePlaylistMetadata,
+  downloadTracks = false,
+  audioDownloader = downloadYoutubeAudio,
+  onProgress,
 }) {
+  onProgress?.({
+    state: 'fetching_metadata',
+    label: 'Fetching metadata',
+    progress: 15,
+    downloadPercent: 0,
+  })
+
   const playlistId = extractYoutubePlaylistId(url)
   const { playlistName, videos } = await playlistFetcher(playlistId)
 
@@ -178,9 +191,10 @@ export async function importYoutubePlaylistForUser({
   }).select('youtubeId')
 
   const existingIds = new Set(existing.map((doc) => doc.youtubeId))
-  const newDocs = videos
-    .filter((video) => !existingIds.has(video.youtubeId))
-    .map((video) => {
+  const pendingVideos = videos.filter((video) => !existingIds.has(video.youtubeId))
+
+  if (!downloadTracks) {
+    const newDocs = pendingVideos.map((video) => {
       const meta = extractYoutubeMetadata({
         ...video,
         sourcePlaylistName: playlistName,
@@ -203,7 +217,95 @@ export async function importYoutubePlaylistForUser({
       }
     })
 
-  const createdTracks = newDocs.length > 0 ? await Song.insertMany(newDocs) : []
+    const createdTracks = newDocs.length > 0 ? await Song.insertMany(newDocs) : []
+
+    return {
+      type: 'playlist',
+      playlistId,
+      playlistName,
+      totalCount: videos.length,
+      addedCount: createdTracks.length,
+      skippedCount: videos.length - createdTracks.length,
+      failedCount: 0,
+      tracks: createdTracks,
+    }
+  }
+
+  const createdTracks = []
+  let failedCount = 0
+  let lastError = null
+
+  for (let i = 0; i < pendingVideos.length; i++) {
+    const video = pendingVideos[i]
+    const total = pendingVideos.length
+    try {
+      const downloaded = await audioDownloader({
+        youtubeId: video.youtubeId,
+        onProgress: ({ downloadPercent = 0 }) => {
+          const itemSpan = 70 / Math.max(1, total)
+          const overall = Math.min(92, Math.round(20 + i * itemSpan + (downloadPercent / 100) * itemSpan))
+          onProgress?.({
+            state: 'downloading_audio',
+            label: `Downloading audio (${i + 1}/${total})`,
+            progress: overall,
+            downloadPercent: Math.round(((i + downloadPercent / 100) / Math.max(1, total)) * 100),
+          })
+        },
+      })
+
+      const meta = extractYoutubeMetadata({
+        ...video,
+        title: video.title || downloaded.title,
+        channel: video.channel || downloaded.channel,
+        duration: video.duration || downloaded.duration,
+        thumbnail: video.thumbnail || downloaded.thumbnail,
+        sourcePlaylistName: playlistName,
+      })
+
+      onProgress?.({
+        state: 'saving_song',
+        label: 'Saving song',
+        progress: Math.min(96, 20 + Math.round(((i + 1) / Math.max(1, total)) * 75)),
+      })
+
+      try {
+        const track = await Song.create({
+          title: meta.title,
+          artist: meta.artist,
+          album: meta.album,
+          coverImage: meta.coverImage,
+          thumbnail: meta.thumbnail,
+          sourceType: 'youtube',
+          importKind: 'playlist',
+          audioFile: downloaded.key,
+          fileSize: downloaded.size,
+          mimeType: downloaded.mimeType || 'audio/mp4',
+          youtubeId: video.youtubeId,
+          youtubeUrl: video.youtubeUrl,
+          youtubePlaylistId: playlistId,
+          sourcePlaylistName: playlistName,
+          duration: meta.duration,
+          uploadedBy: userId,
+        })
+        createdTracks.push(track)
+      } catch (dbErr) {
+        await deleteFile(downloaded.key).catch(() => {})
+        throw dbErr
+      }
+    } catch (err) {
+      failedCount += 1
+      lastError = err
+      logger.warn('Failed to download YouTube playlist item', {
+        playlistId,
+        youtubeId: video.youtubeId,
+        error: err?.message,
+      })
+    }
+  }
+
+  if (pendingVideos.length > 0 && createdTracks.length === 0 && lastError) {
+    throw lastError
+  }
 
   return {
     type: 'playlist',
@@ -211,7 +313,8 @@ export async function importYoutubePlaylistForUser({
     playlistName,
     totalCount: videos.length,
     addedCount: createdTracks.length,
-    skippedCount: videos.length - createdTracks.length,
+    skippedCount: videos.length - pendingVideos.length,
+    failedCount,
     tracks: createdTracks,
   }
 }

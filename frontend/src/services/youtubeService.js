@@ -5,8 +5,8 @@ export async function getYoutubeTracks() {
   return response.data.data.tracks
 }
 
-export async function saveYoutubeTrack(payload) {
-  const body = {
+function buildYoutubeRequestBody(payload) {
+  return {
     url: (payload.url || payload.youtubeUrl || '').trim(),
     ...(payload.mode ? { mode: payload.mode } : {}),
     ...(payload.title ? { title: payload.title } : {}),
@@ -14,9 +14,21 @@ export async function saveYoutubeTrack(payload) {
     ...(payload.duration !== undefined ? { duration: payload.duration } : {}),
     ...(payload.thumbnail ? { thumbnail: payload.thumbnail } : {}),
   }
+}
 
-  const response = await api.post('/youtube', body, { timeout: 30000 })
+export async function saveYoutubeTrack(payload) {
+  const response = await api.post('/youtube', buildYoutubeRequestBody(payload), { timeout: 120000 })
   return response.data.data
+}
+
+export async function startYoutubeImport(payload) {
+  const response = await api.post('/youtube/import', buildYoutubeRequestBody(payload))
+  return response.data.data.job
+}
+
+export async function getYoutubeImportStatus(jobId) {
+  const response = await api.get(`/youtube/import/${jobId}`)
+  return response.data.data.job
 }
 
 export async function deleteYoutubeTrack(id) {

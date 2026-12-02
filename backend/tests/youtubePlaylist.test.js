@@ -13,6 +13,7 @@ import { validateEnv } from '../src/config/env.js'
 import { Song } from '../src/models/Song.js'
 import { YoutubeTrack } from '../src/models/YoutubeTrack.js'
 import { migrateLegacyYoutubeTracksToSongs } from '../src/services/migrationService.js'
+import { getFilePath } from '../src/services/storageService.js'
 import { saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
 import { proxyYoutubeAudioRangeStream } from '../src/services/youtubeStreamService.js'
 
@@ -148,6 +149,21 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(firstBody.data.track.sourceType, 'youtube')
     assert.equal(firstBody.data.track.importKind, 'single')
     assert.equal(firstBody.data.track.youtubeId, 'dQw4w9WgXcQ')
+    assert.match(firstBody.data.track.audioFile, /^uploads\/audio\//)
+    assert.ok(firstBody.data.track.fileSize > 0)
+
+    // Verify downloaded YouTube audio exists locally and streams with Range 206 without calling YouTube
+    const storedStat = await getFilePath(firstBody.data.track.audioFile)
+    assert.equal(storedStat.size, firstBody.data.track.fileSize)
+
+    const localStreamRes = await fetch(`${baseUrl}/songs/${firstBody.data.track._id}/stream`, {
+      headers: {
+        Authorization: `Bearer ${ownerToken}`,
+        Range: 'bytes=0-127',
+      },
+    })
+    assert.equal(localStreamRes.status, 206)
+    assert.equal((await localStreamRes.arrayBuffer()).byteLength, 128)
 
     const dupRes = await fetch(`${baseUrl}/youtube`, {
       method: 'POST',
@@ -562,5 +578,45 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(errBody.code, 'YOUTUBE_UPSTREAM_REJECTED')
     assert.equal(errBody.upstreamStatus, 410)
     assert.match(errBody.message, /410/)
+    https.request = originalHttpsRequest
+  })
+
+  it('tracks YouTube import job states (completed & failed) via POST /api/youtube/import', async () => {
+    // Unavailable video -> job reaches Failed with clear message
+    const startFailRes = await fetch(`${baseUrl}/youtube/import`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=5qap5aO4i9A' }),
+    })
+    assert.equal(startFailRes.status, 202)
+    const { job: initialFailJob } = (await startFailRes.json()).data
+    assert.equal(initialFailJob.state, 'processing_link')
+
+    let failJob = initialFailJob
+    for (let i = 0; i < 40 && failJob.state !== 'failed' && failJob.state !== 'completed'; i++) {
+      await new Promise((r) => setTimeout(r, 150))
+      const pollRes = await fetch(`${baseUrl}/youtube/import/${initialFailJob.jobId}`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      })
+      assert.equal(pollRes.status, 200)
+      failJob = (await pollRes.json()).data.job
+    }
+    assert.equal(failJob.state, 'failed')
+    assert.equal(failJob.label, 'Failed')
+    assert.match(failJob.error, /unavailable/i)
+
+    // Invalid URL rejected synchronously with 400
+    const badRes = await fetch(`${baseUrl}/youtube/import`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ url: 'https://vimeo.com/12345' }),
+    })
+    assert.equal(badRes.status, 400)
   })
 })
