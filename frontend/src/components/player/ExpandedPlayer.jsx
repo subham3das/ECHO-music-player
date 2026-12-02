@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ChevronDown,
@@ -59,6 +59,23 @@ export function ExpandedPlayer() {
   const uploaderId = currentTrack?.uploadedBy?._id || currentTrack?.uploadedBy?.id
   const isYoutube = currentTrack?.type === 'youtube'
 
+  useEffect(() => {
+    if (!isExpanded || !currentTrack) return undefined
+    const html = document.documentElement
+    const body = document.body
+    const prevHtmlOverflow = html.style.overflow
+    const prevBodyOverflow = body.style.overflow
+    const prevBodyOverscroll = body.style.overscrollBehavior
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    body.style.overscrollBehavior = 'none'
+    return () => {
+      html.style.overflow = prevHtmlOverflow
+      body.style.overflow = prevBodyOverflow
+      body.style.overscrollBehavior = prevBodyOverscroll
+    }
+  }, [isExpanded, currentTrack])
+
   return (
     <AnimatePresence>
       {isExpanded && currentTrack && (
@@ -71,7 +88,7 @@ export function ExpandedPlayer() {
           aria-modal="true"
           aria-label="Expanded audio player"
           className={cn(
-            'fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto px-6 pt-4 pb-5',
+            'fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overscroll-none px-5 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             isYoutube ? 'bg-transparent' : 'bg-echo-bg echo-glow',
           )}
         >
@@ -119,7 +136,7 @@ export function ExpandedPlayer() {
             </Button>
           </div>
 
-          <div className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-6 py-2">
+          <div className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 py-1 sm:gap-6 sm:py-2">
             <PlayerArtwork
               track={currentTrack}
               isBuffering={isBuffering}

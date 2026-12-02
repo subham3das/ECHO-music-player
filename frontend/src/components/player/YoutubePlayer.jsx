@@ -348,7 +348,7 @@ export function YoutubePlayer() {
       className={cn(
         'pointer-events-none fixed overflow-hidden',
         showVideoBackdrop
-          ? 'inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-50 opacity-100'
+          ? 'inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-50 bg-black opacity-100'
           : 'bottom-0 right-0 z-0 h-[200px] w-[200px] opacity-[0.001]',
       )}
     >
