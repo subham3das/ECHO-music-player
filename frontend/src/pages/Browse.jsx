@@ -7,6 +7,8 @@ import { TrackCover } from '../components/common/TrackCover'
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal'
 import { EditSongModal } from '../components/song/EditSongModal'
 import { TrackCard } from '../components/song/TrackCard'
+import { AddYoutubeModal } from '../components/youtube/AddYoutubeModal'
+import { YoutubeSearchPanel } from '../components/youtube/YoutubeSearchPanel'
 import { Button, Card, ErrorMessage, Input, PageHeader, Skeleton, Tabs } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useToast } from '../hooks/useToast'
@@ -135,6 +137,8 @@ export function Browse() {
   const [youtubeFeed, setYoutubeFeed] = useState({ recentlyShared: [], trending: [] })
   const [trackForPlaylist, setTrackForPlaylist] = useState(null)
   const [songToEdit, setSongToEdit] = useState(null)
+  const [isAddYoutubeOpen, setIsAddYoutubeOpen] = useState(false)
+  const [sharedYoutubeUrl, setSharedYoutubeUrl] = useState('')
   const [feeds, setFeeds] = useState({
     recentlyUploaded: [],
     trending: [],
@@ -254,11 +258,13 @@ export function Browse() {
         description="Echo uploaded audio and shared YouTube link picks are kept completely separate."
         actions={
           sourceTab === 'youtube' ? (
-            <Link to={ROUTES.YOUTUBE}>
-              <Button variant="secondary" leftIcon={<Plus className="h-4 w-4" />}>
-                Share YouTube Link
-              </Button>
-            </Link>
+            <Button
+              variant="secondary"
+              leftIcon={<Plus className="h-4 w-4" />}
+              onClick={() => setIsAddYoutubeOpen(true)}
+            >
+              Paste URL / Playlist
+            </Button>
           ) : (
             <Link to={ROUTES.UPLOAD}>
               <Button leftIcon={<Upload className="h-4 w-4" />}>Upload Song</Button>
@@ -270,25 +276,34 @@ export function Browse() {
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Tabs items={SOURCE_TABS} activeValue={sourceTab} onChange={setSourceTab} />
-          <div className="w-full sm:w-72">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                sourceTab === 'youtube'
-                  ? 'Search YouTube Picks...'
-                  : 'Search Echo uploaded songs...'
-              }
-              leftIcon={<Search className="h-4 w-4" />}
-              aria-label="Search community songs"
-            />
-          </div>
+          {sourceTab === 'uploaded' && (
+            <div className="w-full sm:w-72">
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Echo uploaded songs..."
+                leftIcon={<Search className="h-4 w-4" />}
+                aria-label="Search community songs"
+              />
+            </div>
+          )}
         </div>
 
         {sourceTab === 'uploaded' && (
           <Tabs items={ECHO_SECTION_TABS} activeValue={section} onChange={setSection} />
         )}
       </div>
+
+      {sourceTab === 'youtube' && (
+        <YoutubeSearchPanel
+          onTrackAdded={loadBrowse}
+          onAddExistingToPlaylist={setTrackForPlaylist}
+          onOpenUrlModal={(url) => {
+            setSharedYoutubeUrl(url)
+            setIsAddYoutubeOpen(true)
+          }}
+        />
+      )}
 
       <ErrorMessage message={error} />
 
@@ -428,6 +443,16 @@ export function Browse() {
         isOpen={Boolean(songToEdit)}
         onClose={() => setSongToEdit(null)}
         onSuccess={() => loadBrowse()}
+      />
+
+      <AddYoutubeModal
+        isOpen={isAddYoutubeOpen}
+        initialUrl={sharedYoutubeUrl}
+        onClose={() => {
+          setIsAddYoutubeOpen(false)
+          setSharedYoutubeUrl('')
+          loadBrowse()
+        }}
       />
     </section>
   )

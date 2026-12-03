@@ -22,3 +22,17 @@ export function getTrackSourceType(track) {
   if (!track) return null
   return isExternalTrack(track) ? 'youtube' : 'uploaded'
 }
+
+export function toPlayerYoutubeTrack(track) {
+  const artwork = track.coverImage || track.thumbnail || ''
+  return {
+    ...track,
+    id: track._id || track.id,
+    type: 'youtube',
+    sourceType: 'youtube',
+    platform: track.platform || 'youtube',
+    artist: track.artist || track.channel || 'Unknown Artist',
+    thumbnail: artwork,
+    coverImage: artwork,
+  }
+}
