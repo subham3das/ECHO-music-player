@@ -169,6 +169,9 @@ function YoutubeSearchResultCard({
 }
 
 export function YoutubeSearchPanel({
+  title,
+  description,
+  badge,
   onTrackAdded,
   onAddExistingToPlaylist,
   onOpenUrlModal,
@@ -279,7 +282,30 @@ export function YoutubeSearchPanel({
 
   return (
     <div data-testid="youtube-search-panel" className="space-y-4">
-      <Card variant="glass" className="space-y-3 p-4">
+      <Card
+        variant="glass"
+        className={
+          title
+            ? 'space-y-3 border-echo-highlight/25 bg-gradient-to-r from-echo-highlight/10 via-echo-surface/90 to-echo-primary/10 p-4 sm:p-5'
+            : 'space-y-3 p-4'
+        }
+      >
+        {title && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-echo-highlight/20 text-echo-highlight">
+                <Video className="h-3.5 w-3.5" />
+              </span>
+              <h2 className="text-base font-semibold text-echo-text">{title}</h2>
+              {badge && (
+                <span className="rounded-full bg-echo-highlight/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-echo-highlight">
+                  {badge}
+                </span>
+              )}
+            </div>
+            {description && <p className="text-xs text-echo-muted sm:text-sm">{description}</p>}
+          </div>
+        )}
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
