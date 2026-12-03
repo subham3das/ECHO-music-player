@@ -3,6 +3,7 @@ import {
   deleteYoutubeTrackForUser,
   listYoutubeTracksForUser,
   saveYoutubeTrackForUser,
+  searchYoutubeTracks,
 } from '../services/youtubeService.js'
 import { sendResponse } from '../utils/apiResponse.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
@@ -48,6 +49,19 @@ export const browseTracks = asyncHandler(async (req, res) => {
     statusCode: 200,
     message: 'YouTube Picks fetched successfully',
     data: result,
+  })
+})
+
+export const searchTracks = asyncHandler(async (req, res) => {
+  const results = await searchYoutubeTracks({
+    query: req.query.q || req.query.search || '',
+    limit: req.query.limit,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'YouTube search completed',
+    data: { results },
   })
 })
 

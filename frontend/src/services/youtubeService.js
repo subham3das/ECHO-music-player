@@ -15,6 +15,13 @@ export async function browseYoutubeFeed(params = {}) {
   return response.data.data
 }
 
+export async function searchYoutubeVideos(query, limit = 15) {
+  const response = await api.get('/youtube/search', {
+    params: { q: query, limit },
+  })
+  return response.data.data.results
+}
+
 export async function saveYoutubeTrack(payload) {
   const body = {
     ...(payload.url || payload.youtubeUrl

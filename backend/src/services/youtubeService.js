@@ -5,9 +5,17 @@ import { serializeSong } from '../utils/songPresenter.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
 import { deleteUserSong } from './songService.js'
-import { importYoutubePlaylistForUser } from './youtubePlaylistService.js'
+import {
+  collectByKey,
+  importYoutubePlaylistForUser,
+  parseDurationLabel,
+  postJson,
+} from './youtubePlaylistService.js'
 
 const EXTERNAL_SOURCE_TYPES = { $in: ['external', 'youtube'] }
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000
+const SEARCH_CACHE_MAX_ENTRIES = 50
+const youtubeSearchCache = new Map()
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -205,4 +213,175 @@ export async function browseYoutubePicks({ search = '', limit = 30 } = {}) {
 
 export async function deleteYoutubeTrackForUser(trackId, userId, userRole = 'user') {
   return deleteUserSong(trackId, userId, userRole)
+}
+
+function mapSearchVideoRenderer(item) {
+  const youtubeId = item?.videoId
+  if (!youtubeId || typeof youtubeId !== 'string' || !/^[a-zA-Z0-9_-]{11}$/.test(youtubeId)) {
+    return null
+  }
+
+  const rawTitle =
+    item.title?.runs?.map((r) => r?.text || '').join('').trim() ||
+    item.title?.simpleText?.trim() ||
+    ''
+  if (!rawTitle) return null
+
+  const channel =
+    item.ownerText?.runs?.[0]?.text?.trim() ||
+    item.shortBylineText?.runs?.[0]?.text?.trim() ||
+    item.longBylineText?.runs?.[0]?.text?.trim() ||
+    'YouTube'
+
+  const durationLabel =
+    item.lengthText?.simpleText?.trim() ||
+    item.lengthText?.runs?.[0]?.text?.trim() ||
+    ''
+  // Skip live streams without finite duration when marked LIVE
+  const isLive =
+    !durationLabel &&
+    Array.isArray(item.badges) &&
+    item.badges.some((b) => /live/i.test(b?.metadataBadgeRenderer?.label || ''))
+  if (isLive) return null
+
+  const duration = durationLabel ? parseDurationLabel(durationLabel) : 0
+  const thumbnails = item.thumbnail?.thumbnails || []
+  const thumbnail =
+    thumbnails[thumbnails.length - 1]?.url || `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`
+  const youtubeUrl = `https://www.youtube.com/watch?v=${youtubeId}`
+
+  const meta = extractYoutubeMetadata({
+    youtubeId,
+    title: rawTitle,
+    channel,
+    thumbnail,
+    duration,
+  })
+
+  return {
+    youtubeId,
+    youtubeUrl,
+    sourceType: 'youtube',
+    title: meta.title,
+    rawTitle,
+    artist: meta.artist,
+    channel,
+    duration: meta.duration,
+    durationLabel,
+    thumbnail: meta.thumbnail,
+  }
+}
+
+async function fetchYoutubeSearchResults(query, limit = 15) {
+  const normalizedKey = query.toLowerCase()
+  const cached = youtubeSearchCache.get(normalizedKey)
+  if (cached && cached.expiresAt > Date.now() && cached.limit >= limit) {
+    return cached.results.slice(0, limit)
+  }
+
+  const response = await postJson('https://www.youtube.com/youtubei/v1/search', {
+    context: {
+      client: {
+        clientName: 'WEB',
+        clientVersion: '2.20240724.00.00',
+      },
+    },
+    query,
+  })
+
+  const renderers = collectByKey(response, 'videoRenderer')
+  const seen = new Set()
+  const results = []
+  for (const renderer of renderers) {
+    const mapped = mapSearchVideoRenderer(renderer)
+    if (!mapped || seen.has(mapped.youtubeId)) continue
+    seen.add(mapped.youtubeId)
+    results.push(mapped)
+    if (results.length >= 25) break
+  }
+
+  if (youtubeSearchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = youtubeSearchCache.keys().next().value
+    if (oldestKey !== undefined) youtubeSearchCache.delete(oldestKey)
+  }
+  youtubeSearchCache.set(normalizedKey, {
+    expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    limit: 25,
+    results,
+  })
+
+  return results.slice(0, limit)
+}
+
+export function clearYoutubeSearchCache() {
+  youtubeSearchCache.clear()
+}
+
+export async function searchYoutubeTracks({
+  query = '',
+  limit = 15,
+  searcher,
+} = {}) {
+  const cleanQuery = String(query || '').trim()
+  if (!cleanQuery) return []
+
+  const safeLimit = Math.min(25, Math.max(1, Number.parseInt(limit, 10) || 15))
+  const rawResults = searcher
+    ? await searcher(cleanQuery, safeLimit)
+    : await fetchYoutubeSearchResults(cleanQuery, safeLimit)
+
+  const seenIds = new Set()
+  const normalizedResults = []
+  for (const item of rawResults || []) {
+    const youtubeId = item?.youtubeId
+    if (!youtubeId || seenIds.has(youtubeId)) continue
+    seenIds.add(youtubeId)
+    const youtubeUrl = item.youtubeUrl || `https://www.youtube.com/watch?v=${youtubeId}`
+    const meta = extractYoutubeMetadata({
+      youtubeId,
+      title: item.title || item.rawTitle || '',
+      artist: item.artist || '',
+      channel: item.channel || '',
+      thumbnail: item.thumbnail || '',
+      duration: Number(item.duration) || 0,
+    })
+    normalizedResults.push({
+      youtubeId,
+      youtubeUrl,
+      sourceType: 'youtube',
+      title: meta.title,
+      artist: meta.artist,
+      channel: item.channel || meta.channel || meta.artist,
+      duration: meta.duration,
+      durationLabel: item.durationLabel || '',
+      thumbnail: meta.thumbnail,
+    })
+    if (normalizedResults.length >= safeLimit) break
+  }
+
+  if (normalizedResults.length === 0) return []
+
+  const existingDocs = await Song.find({
+    sourceType: EXTERNAL_SOURCE_TYPES,
+    youtubeId: { $in: normalizedResults.map((r) => r.youtubeId) },
+  })
+    .sort({ createdAt: 1 })
+    .populate('sharedBy', 'name avatar')
+    .populate('uploadedBy', 'name avatar')
+
+  const existingById = new Map()
+  for (const doc of existingDocs) {
+    if (doc.youtubeId && !existingById.has(doc.youtubeId)) {
+      existingById.set(doc.youtubeId, serializeSong(doc))
+    }
+  }
+
+  return normalizedResults.map((item) => {
+    const existingSong = existingById.get(item.youtubeId) || null
+    return {
+      ...item,
+      alreadyExists: Boolean(existingSong),
+      existingSong,
+    }
+  })
 }

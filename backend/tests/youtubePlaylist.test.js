@@ -13,7 +13,7 @@ import { validateEnv } from '../src/config/env.js'
 import { Song } from '../src/models/Song.js'
 import { YoutubeTrack } from '../src/models/YoutubeTrack.js'
 import { migrateLegacyYoutubeTracksToSongs } from '../src/services/migrationService.js'
-import { saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
+import { clearYoutubeSearchCache, saveYoutubeTrackForUser } from '../src/services/youtubeService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_WAV_PATH = path.resolve(__dirname, 'fixtures/sample.wav')
@@ -539,5 +539,128 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(migratedSong.sourceType, 'external')
     assert.equal(migratedSong.platform, 'youtube')
     assert.equal(migratedSong.youtubeId, 'BddP6PYo2gs')
+  })
+
+  it('searches YouTube via GET /api/youtube/search, adds metadata to Community Links, and marks cached duplicates as Already in Echo', async () => {
+    clearYoutubeSearchCache()
+    const searchFixture = {
+      contents: {
+        twoColumnSearchResultsRenderer: {
+          primaryContents: {
+            sectionListRenderer: {
+              contents: [
+                {
+                  itemSectionRenderer: {
+                    contents: [
+                      {
+                        videoRenderer: {
+                          videoId: '7wtfhZwyrcc',
+                          title: { runs: [{ text: 'Imagine Dragons - Believer (Official Music Video)' }] },
+                          ownerText: { runs: [{ text: 'ImagineDragons' }] },
+                          lengthText: { simpleText: '3:37' },
+                          thumbnail: {
+                            thumbnails: [
+                              { url: 'https://i.ytimg.com/vi/7wtfhZwyrcc/hqdefault.jpg' },
+                            ],
+                          },
+                        },
+                      },
+                      {
+                        videoRenderer: {
+                          videoId: 'dQw4w9WgXcQ', // already shared in an earlier test!
+                          title: { runs: [{ text: 'Rick Astley - Never Gonna Give You Up' }] },
+                          ownerText: { runs: [{ text: 'Rick Astley' }] },
+                          lengthText: { simpleText: '3:33' },
+                          thumbnail: {
+                            thumbnails: [
+                              { url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' },
+                            ],
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    }
+
+    https.request = createFakeHttpsRequest(searchFixture)
+
+    // 1) Initial search returns Believer (new) and Never Gonna Give You Up (already in Echo)
+    const searchRes1 = await fetch(`${baseUrl}/youtube/search?q=Believer`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const searchBody1 = await searchRes1.json()
+    assert.equal(searchRes1.status, 200)
+    assert.equal(searchBody1.data.results.length, 2)
+
+    const believer = searchBody1.data.results[0]
+    assert.equal(believer.youtubeId, '7wtfhZwyrcc')
+    assert.equal(believer.sourceType, 'youtube')
+    assert.equal(believer.channel, 'ImagineDragons')
+    assert.equal(believer.duration, 217)
+    assert.equal(believer.alreadyExists, false)
+    assert.equal(believer.existingSong, null)
+
+    const existingOne = searchBody1.data.results[1]
+    assert.equal(existingOne.youtubeId, 'dQw4w9WgXcQ')
+    assert.equal(existingOne.alreadyExists, true)
+    assert.equal(existingOne.existingSong.sharedBy.name, 'Playlist Importer')
+
+    // 2) User taps "+ Add to Echo" -> saves metadata-only link into Community Links (no audioFile/audioKey)
+    const addRes = await fetch(`${baseUrl}/youtube`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        url: believer.youtubeUrl,
+        youtubeId: believer.youtubeId,
+        title: believer.title,
+        artist: believer.artist,
+        channel: believer.channel,
+        thumbnail: believer.thumbnail,
+        duration: believer.duration,
+      }),
+    })
+    const addBody = await addRes.json()
+    assert.equal(addRes.status, 201)
+    assert.equal(addBody.data.duplicate, false)
+    assert.equal(addBody.data.track.youtubeId, '7wtfhZwyrcc')
+    assert.equal(addBody.data.track.audioFile, '')
+    assert.equal(addBody.data.track.audioKey, '')
+    assert.equal(addBody.data.track.sharedBy.id, ownerId)
+
+    // 3) Re-searching Believer (even with mocked network throwing / cached results) marks alreadyExists: true freshly
+    https.request = () => {
+      throw new Error('Should use cached search results')
+    }
+    const otherLogin = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'yt-other@echo.app', password: 'password123' }),
+    })
+    const otherLoginBody = await otherLogin.json()
+
+    const searchRes2 = await fetch(`${baseUrl}/youtube/search?q=Believer`, {
+      headers: { Authorization: `Bearer ${otherLoginBody.data.token}` },
+    })
+    const searchBody2 = await searchRes2.json()
+    assert.equal(searchRes2.status, 200)
+    assert.equal(searchBody2.data.results[0].alreadyExists, true)
+    assert.equal(searchBody2.data.results[0].existingSong.sharedBy.id, ownerId)
+
+    // Empty query returns empty results without error
+    const emptySearchRes = await fetch(`${baseUrl}/youtube/search?q=`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const emptySearchBody = await emptySearchRes.json()
+    assert.equal(emptySearchRes.status, 200)
+    assert.deepEqual(emptySearchBody.data.results, [])
   })
 })

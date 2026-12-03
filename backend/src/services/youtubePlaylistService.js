@@ -7,7 +7,7 @@ import { extractYoutubeMetadata } from './metadataService.js'
 
 const MAX_HEADER_SIZE = 131072
 
-function postJson(url, payload) {
+export function postJson(url, payload) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload)
     const req = https.request(
@@ -50,7 +50,7 @@ function postJson(url, payload) {
   })
 }
 
-function collectByKey(obj, targetKey, results = []) {
+export function collectByKey(obj, targetKey, results = []) {
   if (!obj || typeof obj !== 'object') return results
   if (obj[targetKey]) results.push(obj[targetKey])
   for (const value of Object.values(obj)) {
