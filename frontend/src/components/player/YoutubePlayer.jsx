@@ -279,9 +279,9 @@ export function YoutubePlayer() {
     }
   }, [volume, isMuted, isYoutubeActive])
 
-  // Enforce foreground-only YouTube playback: pause immediately on background or screen-off
+  // Enforce foreground-only YouTube playback on native Android only (web keeps playing across tabs/minimized windows)
   useEffect(() => {
-    if (typeof document === 'undefined') return undefined
+    if (typeof document === 'undefined' || !isNativeAndroid()) return undefined
 
     const pauseYoutubeOnBackground = () => {
       const store = usePlayerStore.getState()
@@ -308,17 +308,15 @@ export function YoutubePlayer() {
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     let appStateHandle = null
-    if (isNativeAndroid()) {
-      CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (!isActive) {
-          pauseYoutubeOnBackground()
-        }
+    CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (!isActive) {
+        pauseYoutubeOnBackground()
+      }
+    })
+      .then((handle) => {
+        appStateHandle = handle
       })
-        .then((handle) => {
-          appStateHandle = handle
-        })
-        .catch(() => {})
-    }
+      .catch(() => {})
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
