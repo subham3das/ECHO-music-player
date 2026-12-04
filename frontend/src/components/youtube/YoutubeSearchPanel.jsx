@@ -19,7 +19,7 @@ import { formatDuration } from '../../utils/format'
 import { enqueueTrackWithFeedback } from '../../utils/queueFeedback'
 import { toPlayerYoutubeTrack } from '../../utils/trackSource.js'
 import { FavoriteButton } from '../common/FavoriteButton'
-import { Button, Card, ErrorMessage, Input, Skeleton } from '../ui'
+import { Button, Card, ErrorMessage, Skeleton } from '../ui'
 
 const YOUTUBE_URL_RE = /^(https?:\/\/)?(www\.|music\.|m\.)?(youtube\.com|youtu\.be)\//i
 
@@ -172,6 +172,7 @@ export function YoutubeSearchPanel({
   title,
   description,
   badge,
+  compact = false,
   onTrackAdded,
   onAddExistingToPlaylist,
   onOpenUrlModal,
@@ -280,80 +281,94 @@ export function YoutubeSearchPanel({
     searchInput.trim() && (searchQueryInStore || isSearching || searchError),
   )
 
+  const searchBar = (
+    <form
+      onSubmit={handleSearchSubmit}
+      className="flex items-center gap-2 rounded-full border border-echo-border/90 bg-echo-surface/80 py-1.5 pl-4 pr-1.5 backdrop-blur-xl transition-colors focus-within:border-echo-primary/60"
+    >
+      <input
+        type="text"
+        value={searchInput}
+        onChange={(e) => setSearchInput(e.target.value)}
+        placeholder="Search any song..."
+        aria-label="Search any song on YouTube"
+        className="h-9 min-w-0 flex-1 bg-transparent text-sm text-echo-text placeholder:text-echo-muted focus:outline-none"
+      />
+      {searchInput && (
+        <button
+          type="button"
+          onClick={handleClearSearch}
+          aria-label="Clear YouTube search"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
+      <Button
+        type="submit"
+        size="icon"
+        isLoading={isSearching}
+        aria-label="Search YouTube"
+        title="Search"
+        className="h-9 w-9 shrink-0 rounded-full"
+      >
+        {!isSearching && <Search className="h-4 w-4" />}
+      </Button>
+    </form>
+  )
+
   return (
     <div data-testid="youtube-search-panel" className="space-y-4">
-      <Card
-        variant="glass"
-        className={
-          title
-            ? 'space-y-3 border-echo-highlight/25 bg-gradient-to-r from-echo-highlight/10 via-echo-surface/90 to-echo-primary/10 p-4 sm:p-5'
-            : 'space-y-3 p-4'
-        }
-      >
-        {title && (
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-echo-highlight/20 text-echo-highlight">
-                <Video className="h-3.5 w-3.5" />
-              </span>
-              <h2 className="text-base font-semibold text-echo-text">{title}</h2>
-              {badge && (
-                <span className="rounded-full bg-echo-highlight/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-echo-highlight">
-                  {badge}
-                </span>
-              )}
-            </div>
-            {description && <p className="text-xs text-echo-muted sm:text-sm">{description}</p>}
-          </div>
-        )}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
+      {compact && !title ? (
+        searchBar
+      ) : (
+        <Card
+          variant="glass"
+          className={
+            title
+              ? 'space-y-3 border-echo-highlight/25 bg-gradient-to-r from-echo-highlight/10 via-echo-surface/90 to-echo-primary/10 p-4 sm:p-5'
+              : 'space-y-3 p-4'
+          }
         >
-          <div className="relative flex-1">
-            <Input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search any song..."
-              leftIcon={<Search className="h-4 w-4" />}
-              aria-label="Search any song on YouTube"
-              className="pr-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                aria-label="Clear YouTube search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-echo-muted hover:text-echo-text"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-          <Button type="submit" isLoading={isSearching} leftIcon={<Search className="h-4 w-4" />}>
-            Search YouTube
-          </Button>
-        </form>
+          {title && (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-echo-highlight/20 text-echo-highlight">
+                  <Video className="h-3.5 w-3.5" />
+                </span>
+                <h2 className="text-base font-semibold text-echo-text">{title}</h2>
+                {badge && (
+                  <span className="rounded-full bg-echo-highlight/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-echo-highlight">
+                    {badge}
+                  </span>
+                )}
+              </div>
+              {description && <p className="text-xs text-echo-muted sm:text-sm">{description}</p>}
+            </div>
+          )}
 
-        {recentSearches.length > 0 && !searchInput.trim() && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-echo-muted">Recent searches:</span>
-            {recentSearches.map((recent) => (
-              <button
-                key={recent}
-                type="button"
-                onClick={() => {
-                  setSearchInput(recent)
-                  searchYoutube(recent).catch(() => {})
-                }}
-                className="cursor-pointer rounded-full border border-echo-border bg-echo-surface px-2.5 py-0.5 text-[11px] text-echo-text transition-colors hover:border-echo-primary/50 hover:text-echo-primary"
-              >
-                {recent}
-              </button>
-            ))}
-          </div>
-        )}
-      </Card>
+          {searchBar}
+
+          {!compact && recentSearches.length > 0 && !searchInput.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-echo-muted">Recent searches:</span>
+              {recentSearches.map((recent) => (
+                <button
+                  key={recent}
+                  type="button"
+                  onClick={() => {
+                    setSearchInput(recent)
+                    searchYoutube(recent).catch(() => {})
+                  }}
+                  className="cursor-pointer rounded-full border border-echo-border bg-echo-surface px-2.5 py-0.5 text-[11px] text-echo-text transition-colors hover:border-echo-primary/50 hover:text-echo-primary"
+                >
+                  {recent}
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       <ErrorMessage message={searchError} />
 

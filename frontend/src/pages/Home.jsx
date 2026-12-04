@@ -411,9 +411,7 @@ export function Home() {
 
         <div ref={searchPanelRef}>
           <YoutubeSearchPanel
-            title="Search & Add from YouTube"
-            badge="Instant"
-            description="Search any song inside Echo — play right away or add to Community Links in one tap."
+            compact
             onTrackAdded={() => loadHome()}
             onAddExistingToPlaylist={setTrackForPlaylist}
             onOpenUrlModal={(url) => {
