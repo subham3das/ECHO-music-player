@@ -12,6 +12,7 @@ import {
   getUploaderProfileForUser,
   listUserSongs,
   recordSongPlay,
+  recordSongProgress,
   updateSongForUser,
 } from '../services/songService.js'
 import { createFileStream } from '../services/storageService.js'
@@ -178,6 +179,20 @@ export const recordPlay = asyncHandler(async (req, res) => {
   return sendResponse(res, {
     statusCode: 200,
     message: 'Play recorded',
+    data: result,
+  })
+})
+
+export const updatePlayProgress = asyncHandler(async (req, res) => {
+  const result = await recordSongProgress(
+    req.params.id,
+    req.user._id,
+    req.body?.progressSec ?? req.body?.durationPlayed ?? 0,
+  )
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Playback progress updated',
     data: result,
   })
 })

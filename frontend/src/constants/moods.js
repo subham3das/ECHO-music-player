@@ -1,0 +1,51 @@
+export const MOOD_MIX_CARDS = [
+  {
+    id: 'late-night',
+    emoji: '🌙',
+    label: 'Late Night',
+    subtitle: 'Midnight R&B & lo-fi drift',
+    gradient: 'from-indigo-600/35 via-violet-600/20 to-slate-900/60 border-indigo-400/30',
+  },
+  {
+    id: 'chill',
+    emoji: '☕',
+    label: 'Chill',
+    subtitle: 'Laid-back acoustic calm',
+    gradient: 'from-amber-500/30 via-orange-500/15 to-stone-900/60 border-amber-400/30',
+  },
+  {
+    id: 'workout',
+    emoji: '💪',
+    label: 'Workout',
+    subtitle: 'High-tempo cardio energy',
+    gradient: 'from-rose-600/35 via-red-500/20 to-zinc-900/60 border-rose-400/30',
+  },
+  {
+    id: 'study',
+    emoji: '📚',
+    label: 'Study',
+    subtitle: 'Deep focus instrumental',
+    gradient: 'from-cyan-500/30 via-teal-500/15 to-slate-900/60 border-cyan-400/30',
+  },
+  {
+    id: 'drive',
+    emoji: '🚗',
+    label: 'Drive',
+    subtitle: 'Synthwave & highway hits',
+    gradient: 'from-purple-600/35 via-fuchsia-500/20 to-slate-900/60 border-purple-400/30',
+  },
+  {
+    id: 'sad',
+    emoji: '💔',
+    label: 'Sad',
+    subtitle: 'Heartfelt acoustic ballads',
+    gradient: 'from-sky-600/30 via-blue-700/20 to-slate-900/60 border-sky-400/30',
+  },
+  {
+    id: 'happy',
+    emoji: '😊',
+    label: 'Happy',
+    subtitle: 'Feel-good upbeat pop',
+    gradient: 'from-emerald-500/30 via-lime-500/15 to-zinc-900/60 border-emerald-400/30',
+  },
+]

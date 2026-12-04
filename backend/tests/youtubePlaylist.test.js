@@ -693,5 +693,43 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.ok(Array.isArray(echoMixBody.data.tracks))
     assert.ok(echoMixBody.data.tracks.length >= 1)
     assert.equal(echoMixBody.data.tracks[0].sourceType, 'youtube')
+
+    // Mood Mix & Surprise mode also resolve dynamic YouTube recommendations cleanly
+    const moodRes = await fetch(`${baseUrl}/youtube/echo-mix?mood=chill&limit=4`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const moodBody = await moodRes.json()
+    assert.equal(moodRes.status, 200)
+    assert.match(moodBody.data.basedOn, /Chill/i)
+
+    const surpriseRes = await fetch(`${baseUrl}/youtube/echo-mix?mode=surprise&limit=4`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    assert.equal(surpriseRes.status, 200)
+
+    // Recording play + updating playback progress persists resumePositionSec in Home feed
+    const savedSongId = addBody.data.track._id
+    await fetch(`${baseUrl}/songs/${savedSongId}/play`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ durationPlayed: 12 }),
+    })
+    const progRes = await fetch(`${baseUrl}/songs/${savedSongId}/progress`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ progressSec: 74 }),
+    })
+    const progBody = await progRes.json()
+    assert.equal(progRes.status, 200)
+    assert.equal(progBody.data.progressSec, 74)
+
+    const homeRes = await fetch(`${baseUrl}/songs/home`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const homeBody = await homeRes.json()
+    assert.equal(homeRes.status, 200)
+    const resumed = homeBody.data.recentlyPlayed.find((s) => s._id === savedSongId)
+    assert.equal(resumed?.resumePositionSec, 74)
+    assert.ok(Array.isArray(homeBody.data.recentlyAdded))
   })
 })

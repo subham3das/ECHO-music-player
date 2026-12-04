@@ -245,9 +245,9 @@ export function AuthenticatedLayout() {
 
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-[55] border-t border-echo-border/80 bg-echo-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl dark:shadow-[0_-4px_24px_rgba(0,0,0,0.45)] md:hidden"
+        className="fixed inset-x-3 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-[55] rounded-full border border-echo-border/80 bg-echo-surface/92 shadow-[0_14px_34px_rgba(0,0,0,0.2)] backdrop-blur-2xl dark:border-white/12 dark:bg-[#111218]/92 dark:shadow-[0_16px_38px_rgba(0,0,0,0.65)] md:hidden"
       >
-        <div className="grid h-[58px] grid-cols-5 items-center gap-1 px-2">
+        <div className="grid h-14 grid-cols-5 items-center gap-1 px-2">
           {MOBILE_PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon
             return (
@@ -260,8 +260,8 @@ export function AuthenticatedLayout() {
                 onClick={() => usePlayerStore.getState().setExpanded(false)}
                 className={({ isActive }) =>
                   cn(
-                    'relative flex h-11 min-h-[44px] items-center justify-center rounded-2xl transition-transform active:scale-90',
-                    isActive ? 'text-echo-primary' : 'text-echo-muted hover:text-echo-text',
+                    'relative flex h-11 min-h-[44px] items-center justify-center rounded-full transition-transform active:scale-90',
+                    isActive ? 'text-white' : 'text-echo-muted hover:text-echo-text',
                   )
                 }
               >
@@ -270,16 +270,16 @@ export function AuthenticatedLayout() {
                     {isActive && (
                       <motion.span
                         layoutId="echo-mobile-nav-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                        className="absolute inset-x-2 inset-y-1 rounded-2xl border border-echo-primary/25 bg-echo-primary/12"
+                        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                        className="absolute left-1/2 top-1/2 h-10 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-echo-primary shadow-[0_0_18px_rgba(124,58,237,0.55)]"
                       />
                     )}
                     <motion.span
-                      animate={{ scale: isActive ? 1.12 : 1, y: isActive ? -1 : 0 }}
+                      animate={{ scale: isActive ? 1.1 : 1 }}
                       transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                       className="relative z-10 flex items-center justify-center"
                     >
-                      <Icon className={cn('h-5 w-5 transition-all', isActive && 'stroke-[2.35]')} />
+                      <Icon className={cn('h-5 w-5 transition-all', isActive && 'stroke-[2.3]')} />
                     </motion.span>
                   </>
                 )}

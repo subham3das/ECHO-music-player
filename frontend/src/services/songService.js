@@ -37,6 +37,11 @@ export async function recordSongPlay(id, durationPlayed = 0) {
   return response.data.data
 }
 
+export async function updateSongProgress(id, progressSec = 0) {
+  const response = await api.patch(`/songs/${id}/progress`, { progressSec })
+  return response.data.data
+}
+
 export async function getTopUploaders(limit = 50) {
   const response = await api.get('/leaderboard', { params: { limit } })
   return response.data.data.uploaders

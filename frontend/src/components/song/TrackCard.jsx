@@ -12,14 +12,18 @@ import {
   MoreVertical,
   Pencil,
   Play,
+  Share2,
   Trash2,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
 import { useAuth } from '../../hooks/useAuth'
+import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { cn } from '../../utils/cn'
 import { formatDuration } from '../../utils/format'
+import { isMongoObjectId } from '../../utils/mongoId.js'
+import { shareTrack } from '../../utils/trackShare.js'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
 import { TrackCover } from '../common/TrackCover'
@@ -86,8 +90,11 @@ export function TrackCard({
   const [menuOpen, setMenuOpen] = useState(false)
   const [openUpward, setOpenUpward] = useState(false)
   const menuRef = useRef(null)
+  const longPressTimerRef = useRef(null)
+  const longPressTriggeredRef = useRef(false)
   const navigate = useNavigate()
   const { user } = useAuth()
+  const toast = useToast()
 
   const trackId = track.id || track._id
   const isYoutube =
@@ -140,13 +147,53 @@ export function TrackCard({
   const isList = viewMode === 'list'
   const showPauseIcon = isSelected && isPlaying
 
+  const openMenuAtCard = () => {
+    if (menuRef.current) {
+      const rect = menuRef.current.getBoundingClientRect()
+      setOpenUpward(window.innerHeight - rect.bottom < 280)
+    }
+    setMenuOpen(true)
+  }
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+  }
+
+  const handleTouchStart = () => {
+    clearLongPress()
+    longPressTriggeredRef.current = false
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTriggeredRef.current = true
+      openMenuAtCard()
+    }, 520)
+  }
+
+  const handleCardClick = () => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false
+      return
+    }
+    onPlay?.(track)
+  }
+
   return (
     <article
-      onClick={() => onPlay?.(track)}
+      onClick={handleCardClick}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={clearLongPress}
+      onTouchCancel={clearLongPress}
+      onTouchMove={clearLongPress}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        openMenuAtCard()
+      }}
       className={cn(
-        'group relative w-full min-w-0 cursor-pointer rounded-2xl echo-glass transition-colors duration-150 hover:border-echo-text/20 select-none',
+        'group relative w-full min-w-0 cursor-pointer rounded-2xl echo-glass transition-all duration-200 hover:border-echo-text/25 hover:bg-echo-surface-elevated/55 active:scale-[0.985] select-none',
         menuOpen && 'z-40',
-        isSelected && 'border-echo-primary/50 bg-echo-primary/10',
+        isSelected && 'border-echo-primary/55 bg-echo-primary/12 shadow-[0_6px_26px_rgba(124,58,237,0.14)]',
         isList
           ? 'flex items-center justify-between gap-2.5 p-3'
           : 'flex h-full flex-row items-center gap-3 p-3 sm:flex-col sm:items-stretch sm:p-4',
@@ -277,7 +324,7 @@ export function TrackCard({
                     <Play className="h-3.5 w-3.5 text-echo-primary" />
                     {showPauseIcon ? 'Pause' : 'Play now'}
                   </button>
-                  {trackId && (
+                  {trackId && isMongoObjectId(trackId) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -287,9 +334,20 @@ export function TrackCard({
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
                     >
                       <Info className="h-3.5 w-3.5 text-echo-secondary" />
-                      Song details
+                      Song info
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      shareTrack(track, toast)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-echo-text hover:bg-[var(--echo-hover)] cursor-pointer"
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-echo-primary" />
+                    Share track
+                  </button>
                   {onAddToLibrary && !resolvedInLibrary && (
                     <button
                       type="button"

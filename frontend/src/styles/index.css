@@ -67,6 +67,20 @@ html.light {
   contain: layout style;
 }
 
+.echo-virtual-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 300px;
+}
+
+.echo-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.echo-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 html.dark .echo-glow {
   background-image: radial-gradient(
       600px circle at 15% 0%,

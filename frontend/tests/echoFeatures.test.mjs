@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import { MOBILE_PRIMARY_NAV_ITEMS } from '../src/constants/routes.js'
-import {
-  computeFadeMultiplier,
-  formatSleepCountdown,
-  useSleepTimerStore,
-} from '../src/store/sleepTimerStore.js'
+import { useSleepTimerStore, computeFadeMultiplier, formatSleepCountdown } from '../src/store/sleepTimerStore.js'
+import { MOOD_MIX_CARDS } from '../src/constants/moods.js'
+import { buildSeededPalette } from '../src/utils/artworkPalette.js'
 import { isMongoObjectId } from '../src/utils/mongoId.js'
 import {
   filterTracks,
@@ -88,5 +86,16 @@ describe('Echo v2 Features Unit Suite', () => {
     assert.equal(isMongoObjectId('65f1a2b3c4d5e6f7a8b9c0d1'), true)
     assert.equal(isMongoObjectId('yt:7wtfhZwyrcc'), false)
     assert.equal(isMongoObjectId(''), false)
+  })
+
+  it('defines all 7 Mood Mix cards and generates deterministic artwork fallback palettes', () => {
+    assert.deepEqual(
+      MOOD_MIX_CARDS.map((m) => m.id),
+      ['late-night', 'chill', 'workout', 'study', 'drive', 'sad', 'happy'],
+    )
+    const paletteA = buildSeededPalette('Arijit Singh:Tum Hi Ho')
+    const paletteB = buildSeededPalette('Arijit Singh:Tum Hi Ho')
+    assert.deepEqual(paletteA, paletteB)
+    assert.ok(paletteA.accentHex.startsWith('#'))
   })
 })

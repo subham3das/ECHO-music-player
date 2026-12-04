@@ -21,7 +21,7 @@ import {
   getFileStream as getB2FileStream,
   uploadFile as uploadB2File,
 } from './b2Storage.js'
-import { recordListeningEvent } from './listeningHistoryService.js'
+import { recordListeningEvent, updateListeningProgress } from './listeningHistoryService.js'
 import {
   extractAudioMetadata,
   generateFallbackArtwork,
@@ -586,6 +586,19 @@ export async function recordSongPlay(songId, userId, durationPlayed = 0) {
   }
 }
 
+export async function recordSongProgress(songId, userId, progressSec = 0) {
+  const song = await getSongForUser(songId, userId)
+  const saved = await updateListeningProgress({
+    userId,
+    songId: song._id,
+    progressSec,
+  })
+  return {
+    songId: song._id.toString(),
+    progressSec: saved?.progressSec ?? 0,
+  }
+}
+
 export async function getHomeFeedForUser(userId) {
   const user = await User.findById(userId).select('librarySongs').lean()
   const libraryIds = (user?.librarySongs || []).map((id) => id.toString())
@@ -593,6 +606,7 @@ export async function getHomeFeedForUser(userId) {
 
   const [
     historyRows,
+    favoriteRows,
     recentTrendingStats,
     libraryDocs,
     popularUploadedDocs,
@@ -613,6 +627,10 @@ export async function getHomeFeedForUser(userId) {
           { path: 'sharedBy', select: 'name avatar' },
         ],
       }),
+    Favorite.find({ user: userId })
+      .sort({ createdAt: -1 })
+      .limit(15)
+      .populate('song', 'title artist youtubeId'),
     ListeningHistory.aggregate([
       { $match: { playedAt: { $gte: since } } },
       { $group: { _id: '$song', recentPlays: { $sum: 1 } } },
@@ -659,6 +677,7 @@ export async function getHomeFeedForUser(userId) {
 
   const recentSeen = new Set()
   const recentDocs = []
+  const resumeMetaMap = new Map()
   for (const row of historyRows) {
     const song = row.song
     if (!song?._id) continue
@@ -666,7 +685,11 @@ export async function getHomeFeedForUser(userId) {
     if (recentSeen.has(id)) continue
     recentSeen.add(id)
     recentDocs.push(song)
-    if (recentDocs.length >= 8) break
+    resumeMetaMap.set(id, {
+      resumePositionSec: Math.max(0, Number(row.progressSec ?? row.durationPlayed ?? 0) || 0),
+      lastPlayedAt: row.playedAt || null,
+    })
+    if (recentDocs.length >= 10) break
   }
 
   const recentTrendingIds = recentTrendingStats.map((r) => r._id)
@@ -691,11 +714,28 @@ export async function getHomeFeedForUser(userId) {
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   })
 
+  const recentlyAddedCombined = [...newUploadDocs, ...recentlySharedRaw].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  )
+
   const mostPlayedDocs = dedupeShowcaseDocs(allMostPlayedRaw, 8)
   const trendingDocs = dedupeShowcaseDocs(trendingAllSorted, 8)
   const communityLinkDocs = dedupeShowcaseDocs(communityLinksRaw, 8)
   const recentlySharedDocs = dedupeShowcaseDocs(recentlySharedRaw, 8)
+  const recentlyAddedDocs = dedupeShowcaseDocs(recentlyAddedCombined, 10)
   const spotlightDoc = mostPlayedDocs[0] || trendingDocs[0] || newUploadDocs[0] || null
+
+  const artistScores = new Map()
+  const scoreArtist = (rawArtist, weight) => {
+    const clean = String(rawArtist || '').trim()
+    const lower = clean.toLowerCase()
+    if (!clean || lower === 'unknown artist' || lower === 'unknown' || lower === 'youtube') return
+    artistScores.set(clean, (artistScores.get(clean) || 0) + weight)
+  }
+  for (const row of favoriteRows) scoreArtist(row?.song?.artist, 3)
+  for (const doc of recentDocs) scoreArtist(doc?.artist, 1)
+  const topLikedArtist =
+    Array.from(artistScores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || null
 
   const favoriteArtists = new Set(recentDocs.map((s) => (s.artist || '').toLowerCase()).filter(Boolean))
   const recommendedPool = dedupeShowcaseDocs(
@@ -721,6 +761,7 @@ export async function getHomeFeedForUser(userId) {
     ...trendingDocs,
     ...communityLinkDocs,
     ...recentlySharedDocs,
+    ...recentlyAddedDocs,
     ...newUploadDocs,
     ...recommendedDocs,
   ]) {
@@ -732,13 +773,27 @@ export async function getHomeFeedForUser(userId) {
 
   return {
     mostPlayedSpotlight: spotlightDoc ? byId.get(spotlightDoc._id.toString()) || null : null,
-    recentlyPlayed: recentDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    recentlyPlayed: recentDocs
+      .map((doc) => {
+        const hydrated = byId.get(doc._id.toString())
+        if (!hydrated) return null
+        const resume = resumeMetaMap.get(doc._id.toString())
+        return {
+          ...hydrated,
+          resumePositionSec: resume?.resumePositionSec || 0,
+          lastPlayedAt: resume?.lastPlayedAt || null,
+        }
+      })
+      .filter(Boolean),
     mostPlayed: mostPlayedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     trending: trendingDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    trendingUploaded: popularUploadedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     communityLinks: communityLinkDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     recentlyShared: recentlySharedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    recentlyAdded: recentlyAddedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     newUploads: newUploadDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     earlyContributors,
+    becauseYouLiked: topLikedArtist ? { artist: topLikedArtist } : null,
     recommended: recommendedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     library: libraryDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     popular: popularUploadedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),

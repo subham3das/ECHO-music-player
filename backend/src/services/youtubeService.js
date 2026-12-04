@@ -402,6 +402,37 @@ export function clearEchoMixCache() {
   echoMixCache.clear()
 }
 
+const MOOD_MIX_QUERIES = {
+  'late-night': {
+    label: 'Late Night',
+    queries: ['late night chill rnb lofi music mix', 'midnight slow chill vibes songs'],
+  },
+  chill: {
+    label: 'Chill',
+    queries: ['chill acoustic indie relaxing music', 'laid back chill songs mix'],
+  },
+  workout: {
+    label: 'Workout',
+    queries: ['workout gym high energy hip hop edm', 'cardio pump up music hits'],
+  },
+  study: {
+    label: 'Study',
+    queries: ['study focus instrumental lofi beats', 'deep focus ambient study music'],
+  },
+  drive: {
+    label: 'Drive',
+    queries: ['night drive synthwave road trip music', 'highway driving chill hits mix'],
+  },
+  sad: {
+    label: 'Sad',
+    queries: ['sad emotional acoustic ballads songs', 'heartbreak slow acoustic songs'],
+  },
+  happy: {
+    label: 'Happy',
+    queries: ['upbeat feel good pop indie hits', 'happy positive energy music mix'],
+  },
+}
+
 function isUsableArtistName(name = '') {
   const clean = String(name || '').trim().toLowerCase()
   return Boolean(clean && clean !== 'unknown artist' && clean !== 'unknown' && clean !== 'youtube')
@@ -468,6 +499,8 @@ export async function getEchoMixForUser({
   userId,
   seedTitle = '',
   seedArtist = '',
+  mood = '',
+  mode = '',
   excludeYoutubeId = '',
   refresh = false,
   limit = 12,
@@ -475,10 +508,17 @@ export async function getEchoMixForUser({
 } = {}) {
   const safeLimit = Math.min(20, Math.max(4, Number.parseInt(limit, 10) || 12))
   const uidStr = userId?.toString() || 'anon'
+  const cleanMood = String(mood || '').trim().toLowerCase()
+  const cleanMode = String(mode || '').trim().toLowerCase()
+  const moodSpec = MOOD_MIX_QUERIES[cleanMood] || null
   const isTrackSeeded = Boolean(seedTitle?.trim() || seedArtist?.trim())
-  const cacheKey = isTrackSeeded
-    ? `${uidStr}:seed:${seedTitle.trim().toLowerCase()}:${seedArtist.trim().toLowerCase()}`
-    : `${uidStr}:home`
+  const cacheKey = moodSpec
+    ? `${uidStr}:mood:${cleanMood}`
+    : cleanMode === 'surprise'
+      ? `${uidStr}:surprise`
+      : isTrackSeeded
+        ? `${uidStr}:seed:${seedTitle.trim().toLowerCase()}:${seedArtist.trim().toLowerCase()}`
+        : `${uidStr}:home`
 
   const cached = echoMixCache.get(cacheKey)
   if (!refresh && !searcher && cached && cached.expiresAt > Date.now()) {
@@ -491,37 +531,53 @@ export async function getEchoMixForUser({
     }
   }
 
-  const [historyRows, favoriteRows, userDoc] = await Promise.all([
-    userId
-      ? ListeningHistory.find({ user: userId })
-          .sort({ playedAt: -1 })
-          .limit(20)
-          .populate('song', 'title artist youtubeId')
-      : [],
-    userId
-      ? Favorite.find({ user: userId })
-          .sort({ createdAt: -1 })
-          .limit(15)
-          .populate('song', 'title artist youtubeId')
-      : [],
-    userId ? User.findById(userId).select('librarySongs').lean() : null,
-  ])
+  let queries
+  let basedOn
 
-  const libraryIds = (userDoc?.librarySongs || []).slice(0, 20)
-  const libraryDocs =
-    libraryIds.length > 0
-      ? await Song.find({ _id: { $in: libraryIds } }).select('title artist youtubeId').lean()
-      : []
+  if (moodSpec) {
+    queries = [...moodSpec.queries, 'popular trending music mix']
+    basedOn = `${moodSpec.label} Mood Mix`
+  } else {
+    const [historyRows, favoriteRows, userDoc] = await Promise.all([
+      userId
+        ? ListeningHistory.find({ user: userId })
+            .sort({ playedAt: -1 })
+            .limit(20)
+            .populate('song', 'title artist youtubeId')
+        : [],
+      userId
+        ? Favorite.find({ user: userId })
+            .sort({ createdAt: -1 })
+            .limit(15)
+            .populate('song', 'title artist youtubeId')
+        : [],
+      userId ? User.findById(userId).select('librarySongs').lean() : null,
+    ])
 
-  const { queries, basedOn } = buildEchoMixQueries({
-    historyRows,
-    favoriteRows,
-    libraryDocs,
-    seedArtist,
-    seedTitle,
-  })
+    const libraryIds = (userDoc?.librarySongs || []).slice(0, 20)
+    const libraryDocs =
+      libraryIds.length > 0
+        ? await Song.find({ _id: { $in: libraryIds } }).select('title artist youtubeId').lean()
+        : []
 
-  const rotationOffset = refresh ? ((cached?.rotation ?? 0) + 1) % Math.max(1, Math.min(3, queries.length)) : 0
+    const built = buildEchoMixQueries({
+      historyRows,
+      favoriteRows,
+      libraryDocs,
+      seedArtist,
+      seedTitle,
+    })
+    queries = built.queries
+    basedOn = cleanMode === 'surprise' ? `Surprise Radio · ${built.basedOn}` : built.basedOn
+  }
+
+  const maxRotate = Math.max(1, Math.min(4, queries.length))
+  const rotationOffset =
+    cleanMode === 'surprise'
+      ? (cached ? (cached.rotation + 1) % maxRotate : Math.floor(Math.random() * maxRotate))
+      : refresh
+        ? ((cached?.rotation ?? 0) + 1) % maxRotate
+        : 0
   const primaryQuery = queries[rotationOffset] || queries[0]
   const secondaryQuery = queries[(rotationOffset + 1) % queries.length]
 

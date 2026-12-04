@@ -10,6 +10,7 @@ import {
   getUploaderProfile,
   recordPlay,
   streamSong,
+  updatePlayProgress,
   updateSong,
   uploadSong,
 } from '../controllers/songController.js'
@@ -30,6 +31,7 @@ router.get('/uploaders/:userId', getUploaderProfile)
 router.get('/', getSongs)
 router.get('/:id/stream-token', getStreamToken)
 router.post('/:id/play', recordPlay)
+router.patch('/:id/progress', updatePlayProgress)
 router.get('/:id', getSongById)
 router.patch('/:id', uploadCoverOnly, updateSong)
 router.delete('/:id', deleteSong)

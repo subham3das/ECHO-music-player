@@ -20,6 +20,11 @@ const listeningHistorySchema = new mongoose.Schema({
     default: 0,
     min: 0,
   },
+  progressSec: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
 })
 
 listeningHistorySchema.index({ user: 1, playedAt: -1 })

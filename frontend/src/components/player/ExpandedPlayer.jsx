@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ChevronDown,
@@ -25,6 +25,7 @@ import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { formatSleepCountdown, useSleepTimerStore } from '../../store/sleepTimerStore.js'
 import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
+import { useDynamicArtworkColor } from '../../utils/artworkColor.js'
 import { cn } from '../../utils/cn'
 import { isMongoObjectId } from '../../utils/mongoId.js'
 import { FavoriteButton } from '../common/FavoriteButton'
@@ -62,6 +63,11 @@ export function ExpandedPlayer() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [sleepModalOpen, setSleepModalOpen] = useState(false)
   const [savingToEcho, setSavingToEcho] = useState(false)
+  const [dragOffsetY, setDragOffsetY] = useState(0)
+  const containerRef = useRef(null)
+  const swipeStartYRef = useRef(null)
+
+  const palette = useDynamicArtworkColor(currentTrack)
 
   const sleepMode = useSleepTimerStore((state) => state.mode)
   const sleepRemainingMs = useSleepTimerStore((state) => state.remainingMs)
@@ -103,22 +109,70 @@ export function ExpandedPlayer() {
     }
   }, [isExpanded, currentTrack])
 
+  const handleTouchStart = (e) => {
+    if (e.target?.closest?.('input,button,a,[role="slider"],[aria-label="Playback progress"]')) {
+      swipeStartYRef.current = null
+      return
+    }
+    if ((containerRef.current?.scrollTop ?? 0) > 2) {
+      swipeStartYRef.current = null
+      return
+    }
+    swipeStartYRef.current = e.touches?.[0]?.clientY ?? null
+  }
+
+  const handleTouchMove = (e) => {
+    if (swipeStartYRef.current === null) return
+    const currentY = e.touches?.[0]?.clientY ?? swipeStartYRef.current
+    const delta = currentY - swipeStartYRef.current
+    if (delta > 8) {
+      setDragOffsetY(Math.min(220, delta - 8))
+    } else {
+      setDragOffsetY(0)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    if (dragOffsetY > 90) {
+      setDragOffsetY(0)
+      swipeStartYRef.current = null
+      setMenuOpen(false)
+      setExpanded(false)
+      return
+    }
+    setDragOffsetY(0)
+    swipeStartYRef.current = null
+  }
+
   return (
     <AnimatePresence>
       {isExpanded && currentTrack && (
         <motion.div
+          ref={containerRef}
           initial={{ y: '100%' }}
-          animate={{ y: 0 }}
+          animate={{ y: dragOffsetY }}
           exit={{ y: '100%' }}
-          transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+          transition={dragOffsetY > 0 ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 32 }}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          style={
+            isYoutube
+              ? undefined
+              : {
+                  backgroundImage: `radial-gradient(600px circle at 50% 18%, ${palette.primaryRgba}, transparent 60%), radial-gradient(460px circle at 82% 80%, ${palette.secondaryRgba}, transparent 55%)`,
+                }
+          }
           role="dialog"
           aria-modal="true"
           aria-label="Expanded audio player"
           className={cn(
-            'fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overscroll-none px-5 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-            isYoutube ? 'bg-transparent' : 'bg-echo-bg echo-glow',
+            'fixed inset-x-0 top-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overscroll-none px-5 pt-2.5 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            isYoutube ? 'bg-transparent' : 'bg-echo-bg',
           )}
         >
+          <div className="mx-auto mb-1 h-1 w-10 shrink-0 rounded-full bg-white/25 md:hidden" />
           <div className="mx-auto flex w-full max-w-md items-center justify-between">
             <Button
               variant="ghost"

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useToast } from '../../hooks/useToast'
 import { useAudioPlayer } from '../../hooks/useAudioPlayer'
 import { useMediaSession } from '../../hooks/useMediaSession'
-import { recordSongPlay } from '../../services/songService.js'
+import { recordSongPlay, updateSongProgress } from '../../services/songService.js'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
@@ -35,6 +35,7 @@ export function PlayerProvider({ children }) {
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const sleepMode = useSleepTimerStore((state) => state.mode)
   const lastRecordedKeyRef = useRef('')
+  const lastSyncedProgressRef = useRef({ trackId: '', sec: -1, at: 0 })
 
   const notifySleepExpired = useCallback(() => {
     toast.info('Sleep timer ended', 'Playback has stopped.')
@@ -85,6 +86,34 @@ export function PlayerProvider({ children }) {
     if (lastRecordedKeyRef.current === trackId) return
     lastRecordedKeyRef.current = trackId
     recordSongPlay(trackId).catch(() => {})
+  }, [currentTrack, isPlaying])
+
+  useEffect(() => {
+    const trackId = currentTrack?.id || currentTrack?._id
+    if (!trackId || !isMongoObjectId(trackId)) return undefined
+
+    const flushProgress = (force = false) => {
+      const sec = Math.floor(usePlayerStore.getState().currentTime || 0)
+      if (sec < 3) return
+      const prev = lastSyncedProgressRef.current
+      const now = Date.now()
+      if (!force && prev.trackId === trackId && (Math.abs(sec - prev.sec) < 10 || now - prev.at < 14000)) {
+        return
+      }
+      lastSyncedProgressRef.current = { trackId, sec, at: now }
+      updateSongProgress(trackId, sec).catch(() => {})
+    }
+
+    if (!isPlaying) {
+      flushProgress(true)
+      return undefined
+    }
+
+    const intervalId = setInterval(() => flushProgress(false), 15000)
+    return () => {
+      clearInterval(intervalId)
+      flushProgress(true)
+    }
   }, [currentTrack, isPlaying])
 
   useEffect(() => {

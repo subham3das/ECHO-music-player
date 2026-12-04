@@ -12,7 +12,7 @@ const MODE_TABS = [
   { label: 'Import Playlist', value: 'playlist' },
 ]
 
-export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' }) {
+export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '', initialMode = '' }) {
   const saveTrack = useYoutubeStore((state) => state.saveTrack)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const toast = useToast()
@@ -20,6 +20,7 @@ export function AddYoutubeModal({ isOpen, onClose, onSuccess, initialUrl = '' })
   const [manualMode, setManualMode] = useState(null)
   const mode =
     manualMode ||
+    initialMode ||
     (initialUrl && detectYoutubeUrlType(initialUrl) === 'playlist' ? 'playlist' : 'single')
   const [submitError, setSubmitError] = useState(null)
   const [importSummary, setImportSummary] = useState(null)

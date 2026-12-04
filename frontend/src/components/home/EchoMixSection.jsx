@@ -1,118 +1,14 @@
 import { memo, useEffect, useMemo, useState } from 'react'
-import { Check, Music2, Pause, Play, Plus, RefreshCw, Sparkles } from 'lucide-react'
+import { RefreshCw, Sparkles } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { useYoutubeStore } from '../../store/youtubeStore.js'
 import { saveEchoMixTrackToEcho, toEchoMixPlayerTrack } from '../../utils/autoMix.js'
 import { cn } from '../../utils/cn'
-import { formatDuration } from '../../utils/format'
-import { FavoriteButton } from '../common/FavoriteButton'
 import { Button, Card, Skeleton } from '../ui'
+import { EchoRecommendationCard } from './EchoRecommendationCard'
 
-const EchoMixCard = memo(function EchoMixCard({
-  item,
-  playerTrack,
-  isSelected,
-  isPlaying,
-  isSaving,
-  onPlay,
-  onAddToEcho,
-}) {
-  const isSaved = Boolean(item.alreadyExists || item.existingSong)
-
-  return (
-    <Card
-      variant="glass"
-      className={cn(
-        'flex flex-col justify-between gap-3 p-3.5 transition-all duration-200 hover:border-echo-text/20',
-        isSelected && 'border-echo-primary/50 bg-echo-primary/10',
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-echo-border bg-echo-surface-elevated">
-          {item.thumbnail ? (
-            <img
-              src={item.thumbnail}
-              alt={item.title}
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-echo-muted">
-              <Music2 className="h-5 w-5" />
-            </div>
-          )}
-          {item.duration > 0 && (
-            <span className="absolute right-1 bottom-1 rounded bg-black/75 px-1 py-0.5 text-[10px] font-medium tabular-nums text-white">
-              {formatDuration(item.duration)}
-            </span>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="inline-flex shrink-0 items-center rounded bg-echo-highlight/15 px-1.5 py-0.5 text-[10px] font-medium text-echo-highlight">
-              ▶ YouTube
-            </span>
-            {isSaved && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-echo-secondary">
-                <Check className="h-3 w-3" />
-                In Echo
-              </span>
-            )}
-          </div>
-          <h3
-            className={cn(
-              'mt-1 truncate text-sm font-semibold',
-              isSelected ? 'text-echo-primary' : 'text-echo-text',
-            )}
-            title={item.title}
-          >
-            {item.title}
-          </h3>
-          <p className="truncate text-xs text-echo-muted">
-            {item.artist || item.channel || 'YouTube'}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-echo-border pt-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={isSelected ? 'primary' : 'secondary'}
-            onClick={() => onPlay(playerTrack)}
-            leftIcon={
-              isSelected && isPlaying ? (
-                <Pause className="h-3.5 w-3.5" />
-              ) : (
-                <Play className="ml-0.5 h-3.5 w-3.5" />
-              )
-            }
-          >
-            {isSelected && isPlaying ? 'Pause' : 'Play'}
-          </Button>
-
-          {!isSaved && (
-            <Button
-              size="sm"
-              variant="outline"
-              isLoading={isSaving}
-              onClick={() => onAddToEcho(item)}
-              leftIcon={<Plus className="h-3.5 w-3.5" />}
-            >
-              Add to Echo
-            </Button>
-          )}
-        </div>
-
-        <FavoriteButton track={playerTrack} size="sm" />
-      </div>
-    </Card>
-  )
-})
-
-export function EchoMixSection({ onTrackAdded }) {
+export const EchoMixSection = memo(function EchoMixSection({ onTrackAdded, onAddToPlaylist }) {
   const echoMix = useYoutubeStore((state) => state.echoMix)
   const echoMixSeeds = useYoutubeStore((state) => state.echoMixSeeds)
   const isLoading = useYoutubeStore((state) => state.isEchoMixLoading)
@@ -169,20 +65,20 @@ export function EchoMixSection({ onTrackAdded }) {
   }
 
   return (
-    <div className="space-y-4">
+    <section id="section-echo-mix" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 shrink-0 text-echo-primary" />
-            <h2 className="text-lg font-semibold text-echo-text">✨ Echo Mix</h2>
+            <h2 className="text-lg font-bold tracking-tight text-echo-text">✨ Echo Mix</h2>
             <span className="rounded-full bg-echo-primary/15 px-2 py-0.5 text-[10px] font-semibold text-echo-primary">
-              Auto Discovery
+              Personalized
             </span>
           </div>
           <p className="mt-0.5 truncate text-xs text-echo-muted">
             {echoMixSeeds.length > 0
-              ? `Tailored from ${echoMixSeeds.slice(0, 2).join(' · ')}`
-              : 'Personalized YouTube picks seeded from your listening activity'}
+              ? `Tailored from ${echoMixSeeds.slice(0, 3).join(' · ')}`
+              : 'Crafted from your recent plays, favorites, library & preferred artists'}
           </p>
         </div>
 
@@ -193,7 +89,7 @@ export function EchoMixSection({ onTrackAdded }) {
           disabled={isLoading}
           leftIcon={<RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />}
         >
-          Refresh Mix
+          Refresh
         </Button>
       </div>
 
@@ -212,25 +108,31 @@ export function EchoMixSection({ onTrackAdded }) {
           </Button>
         </Card>
       ) : echoMix.length === 0 ? null : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 echo-no-scrollbar sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
           {echoMix.slice(0, 8).map((item, idx) => {
             const pTrack = playerTracks[idx]
             const pId = pTrack?.id || pTrack?._id
             return (
-              <EchoMixCard
+              <div
                 key={`echomix-${item.youtubeId}`}
-                item={item}
-                playerTrack={pTrack}
-                isSelected={Boolean(pId && currentTrackId === pId)}
-                isPlaying={isPlaying}
-                isSaving={savingId === item.youtubeId}
-                onPlay={handlePlay}
-                onAddToEcho={handleAddToEcho}
-              />
+                className="w-[260px] shrink-0 snap-start sm:w-auto"
+              >
+                <EchoRecommendationCard
+                  item={item}
+                  playerTrack={pTrack}
+                  isSelected={Boolean(pId && currentTrackId === pId)}
+                  isPlaying={isPlaying}
+                  isSaving={savingId === item.youtubeId}
+                  onPlay={handlePlay}
+                  onAddToEcho={handleAddToEcho}
+                  onAddToPlaylist={onAddToPlaylist}
+                  className="h-full"
+                />
+              </div>
             )
           })}
         </div>
       )}
-    </div>
+    </section>
   )
-}
+})

@@ -71,6 +71,8 @@ export const getEchoMix = asyncHandler(async (req, res) => {
     userId: req.user._id,
     seedTitle: req.query.seedTitle || '',
     seedArtist: req.query.seedArtist || '',
+    mood: req.query.mood || '',
+    mode: req.query.mode || '',
     excludeYoutubeId: req.query.excludeYoutubeId || '',
     refresh: req.query.refresh === '1' || req.query.refresh === 'true',
     limit: req.query.limit,
