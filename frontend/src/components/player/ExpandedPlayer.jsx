@@ -24,6 +24,7 @@ import { ROUTES } from '../../constants/routes'
 import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { formatSleepCountdown, useSleepTimerStore } from '../../store/sleepTimerStore.js'
+import { resolveArtworkUrl } from '../../utils/artwork.js'
 import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { useDynamicArtworkColor } from '../../utils/artworkColor.js'
 import { cn } from '../../utils/cn'
@@ -31,7 +32,7 @@ import { isMongoObjectId } from '../../utils/mongoId.js'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
 import { Button, ErrorMessage } from '../ui'
-import { PlayerArtwork } from './PlayerArtwork'
+import { LivingArtworkStage } from './LivingArtworkStage'
 import { SeekBar } from './SeekBar'
 import { SleepTimerModal } from './SleepTimerModal'
 
@@ -66,8 +67,10 @@ export function ExpandedPlayer() {
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const containerRef = useRef(null)
   const swipeStartYRef = useRef(null)
+  const pointerRef = useRef({ x: 0, y: 0 })
 
   const palette = useDynamicArtworkColor(currentTrack)
+  const artworkUrl = resolveArtworkUrl(currentTrack)
 
   const sleepMode = useSleepTimerStore((state) => state.mode)
   const sleepRemainingMs = useSleepTimerStore((state) => state.remainingMs)
@@ -157,23 +160,55 @@ export function ExpandedPlayer() {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchEnd}
-          style={
-            isYoutube
-              ? undefined
-              : {
-                  backgroundImage: `radial-gradient(600px circle at 50% 18%, ${palette.primaryRgba}, transparent 60%), radial-gradient(460px circle at 82% 80%, ${palette.secondaryRgba}, transparent 55%)`,
-                }
-          }
+          style={isYoutube ? undefined : { backgroundColor: '#09090B' }}
           role="dialog"
           aria-modal="true"
           aria-label="Expanded audio player"
           className={cn(
-            'fixed inset-x-0 top-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overscroll-none px-5 pt-2.5 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            'fixed inset-x-0 top-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overflow-x-hidden overscroll-none px-5 pt-2.5 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             isYoutube ? 'bg-transparent' : 'bg-echo-bg',
           )}
         >
-          <div className="mx-auto mb-1 h-1 w-10 shrink-0 rounded-full bg-white/25 md:hidden" />
-          <div className="mx-auto flex w-full max-w-md items-center justify-between">
+          {!isYoutube && (
+            <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+              <AnimatePresence mode="sync">
+                {artworkUrl && (
+                  <motion.img
+                    key={artworkUrl}
+                    src={artworkUrl}
+                    alt=""
+                    initial={{ opacity: 0, scale: 1.12 }}
+                    animate={{
+                      opacity: isPlaying ? 0.28 : 0.18,
+                      scale: isPlaying ? [1.14, 1.2, 1.14] : 1.14,
+                    }}
+                    exit={{ opacity: 0 }}
+                    transition={{
+                      opacity: { duration: 0.7 },
+                      scale: isPlaying ? { duration: 12, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.6 },
+                    }}
+                    className="absolute inset-0 h-full w-full object-cover blur-3xl saturate-150"
+                  />
+                )}
+              </AnimatePresence>
+              <motion.div
+                animate={{
+                  scale: isPlaying ? [1, 1.12, 1] : 1,
+                  opacity: isPlaying ? [0.75, 0.95, 0.75] : 0.65,
+                }}
+                transition={
+                  isPlaying ? { duration: 7, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.5 }
+                }
+                style={{
+                  backgroundImage: `radial-gradient(620px circle at 50% 24%, ${palette.primaryRgba}, transparent 62%), radial-gradient(500px circle at 82% 78%, ${palette.secondaryRgba}, transparent 58%)`,
+                }}
+                className="absolute inset-0 transition-[background-image] duration-700"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/75" />
+            </div>
+          )}
+          <div className="relative z-10 mx-auto mb-1 h-1 w-10 shrink-0 rounded-full bg-white/25 md:hidden" />
+          <div className="relative z-10 mx-auto flex w-full max-w-md items-center justify-between">
             <Button
               variant="ghost"
               size="icon"
@@ -242,12 +277,15 @@ export function ExpandedPlayer() {
             </div>
           </div>
 
-          <div className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 py-1 sm:gap-6 sm:py-2">
-            <PlayerArtwork
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 py-1 sm:gap-5 sm:py-2">
+            <LivingArtworkStage
               track={currentTrack}
+              palette={palette}
+              isPlaying={isPlaying}
               isBuffering={isBuffering}
-              size="lg"
-              className="shadow-2xl shadow-black/25 dark:shadow-black/55"
+              isYoutube={isYoutube}
+              isActive={isExpanded}
+              pointerRef={pointerRef}
             />
 
             <div className="relative flex w-full items-start justify-between gap-2 pt-1">
@@ -510,18 +548,21 @@ export function ExpandedPlayer() {
                 <SkipBack className="h-6 w-6 fill-current" />
               </Button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.88 }}
+                whileHover={{ scale: 1.05 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={togglePlay}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/25 dark:shadow-black/55 transition-transform active:scale-95 hover:scale-[1.03]"
+                className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/25 dark:shadow-black/55"
               >
                 {isPlaying ? (
                   <Pause className="h-6 w-6 fill-current" />
                 ) : (
                   <Play className="ml-0.5 h-6 w-6 fill-current" />
                 )}
-              </button>
+              </motion.button>
 
               <Button
                 variant="ghost"

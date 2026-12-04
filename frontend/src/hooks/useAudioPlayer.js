@@ -6,6 +6,7 @@ import { usePlayerStore } from '../store/playerStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
 import { useSleepTimerStore } from '../store/sleepTimerStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
+import { connectAudioAnalyser, resumeAudioContext } from '../utils/audioReactive.js'
 import { handleTrackPlaybackEnded } from '../utils/autoMix.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
 import { getTrackSourceType } from '../utils/trackSource.js'
@@ -41,8 +42,10 @@ export function useAudioPlayer() {
     if (isNativeAndroid()) return undefined
 
     const audio = new Audio()
+    audio.crossOrigin = 'anonymous'
     audio.preload = 'metadata'
     audioRef.current = audio
+    connectAudioAnalyser(audio)
 
     const handleLoadedMetadata = () => {
       if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
@@ -295,6 +298,7 @@ export function useAudioPlayer() {
     if (!audio.src) return
 
     if (isPlaying) {
+      resumeAudioContext()
       audio.play().catch(() => {
         usePlayerStore.getState().setPlaybackStatus({
           isPlaying: false,

@@ -4,6 +4,7 @@ import { MOBILE_PRIMARY_NAV_ITEMS } from '../src/constants/routes.js'
 import { useSleepTimerStore, computeFadeMultiplier, formatSleepCountdown } from '../src/store/sleepTimerStore.js'
 import { MOOD_MIX_CARDS } from '../src/constants/moods.js'
 import { buildSeededPalette } from '../src/utils/artworkPalette.js'
+import { sampleAudioReactive } from '../src/utils/audioReactive.js'
 import { isMongoObjectId } from '../src/utils/mongoId.js'
 import {
   filterTracks,
@@ -97,5 +98,9 @@ describe('Echo v2 Features Unit Suite', () => {
     const paletteB = buildSeededPalette('Arijit Singh:Tum Hi Ho')
     assert.deepEqual(paletteA, paletteB)
     assert.ok(paletteA.accentHex.startsWith('#'))
+
+    const breathing = sampleAudioReactive({ isUploadedWebAudio: false, isPlaying: true, elapsedSec: 1.2 })
+    assert.ok(breathing.bass >= 0 && breathing.bass <= 1)
+    assert.ok(breathing.energy >= 0 && breathing.energy <= 1)
   })
 })
