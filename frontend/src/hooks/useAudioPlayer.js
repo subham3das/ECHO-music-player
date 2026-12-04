@@ -4,7 +4,9 @@ import { getAuthenticatedStreamUrl, getStreamUrl } from '../services/songService
 import { useAuthStore } from '../store/authStore.js'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useSettingsStore } from '../store/settingsStore.js'
+import { useSleepTimerStore } from '../store/sleepTimerStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
+import { handleTrackPlaybackEnded } from '../utils/autoMix.js'
 import { getEchoMediaPlugin, isNativeAndroid } from '../utils/nativeBridge.js'
 import { getTrackSourceType } from '../utils/trackSource.js'
 
@@ -32,6 +34,7 @@ export function useAudioPlayer() {
   const seekTarget = usePlayerStore((state) => state.seekTarget)
   const seekVersion = usePlayerStore((state) => state.seekVersion)
   const autoplay = useSettingsStore((state) => state.autoplay)
+  const fadeMultiplier = useSleepTimerStore((state) => state.fadeMultiplier)
 
   // Web HTML5 audio path (inactive on native Android where EchoPlaybackService owns audio)
   useEffect(() => {
@@ -66,16 +69,16 @@ export function useAudioPlayer() {
     const handleEnded = () => {
       const state = usePlayerStore.getState()
       if (state.currentTrack?.type !== 'audio') return
+      if (useSleepTimerStore.getState().mode === 'end_of_song') {
+        handleTrackPlaybackEnded(state.currentTrack).catch(() => {})
+        return
+      }
       if (state.repeatMode === 'one') {
         audio.currentTime = 0
         audio.play().catch(() => {})
         return
       }
-      if (!useSettingsStore.getState().autoplay) {
-        state.pause()
-        return
-      }
-      state.next()
+      handleTrackPlaybackEnded(state.currentTrack).catch(() => {})
     }
 
     const handleError = () => {
@@ -135,6 +138,15 @@ export function useAudioPlayer() {
         isPlaying: Boolean(status.isPlaying),
         error: status.error || null,
       })
+
+      const timerResult = useSleepTimerStore.getState().evaluateTimer()
+      if (timerResult.expired) {
+        store.pause()
+        plugin.setNativePlaybackState({ isPlaying: false }).catch(() => {})
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('echo:sleep-timer-expired'))
+        }
+      }
     })
 
     const trackChangedSub = plugin.addListener('nativeTrackChanged', () => {
@@ -309,7 +321,7 @@ export function useAudioPlayer() {
     }
 
     const trackId = currentTrack.id || currentTrack._id
-    const effectiveVol = isMuted ? 0 : volume
+    const effectiveVol = (isMuted ? 0 : volume) * useSleepTimerStore.getState().fadeMultiplier
     const authToken = getStoredToken() || useAuthStore.getState().token || ''
     if (nativeTrackIdRef.current !== trackId) {
       nativeTrackIdRef.current = trackId
@@ -367,9 +379,9 @@ export function useAudioPlayer() {
     audio.currentTime = seekTarget
   }, [seekTarget, seekVersion, currentTrack])
 
-  // Volume sync (Web & Native Android)
+  // Volume sync (Web & Native Android, applies Sleep Timer fade multiplier)
   useEffect(() => {
-    const nextVol = isMuted ? 0 : volume
+    const nextVol = (isMuted ? 0 : volume) * fadeMultiplier
     if (isNativeAndroid()) {
       const plugin = getEchoMediaPlugin()
       if (currentTrack?.type === 'audio') {
@@ -380,7 +392,7 @@ export function useAudioPlayer() {
     const audio = audioRef.current
     if (!audio) return
     audio.volume = nextVol
-  }, [volume, isMuted, currentTrack])
+  }, [volume, isMuted, fadeMultiplier, currentTrack])
 
   // Queue + Repeat + Autoplay sync to background service (survives Recents UI swipe)
   useEffect(() => {

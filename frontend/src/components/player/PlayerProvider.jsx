@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { useToast } from '../../hooks/useToast'
 import { useAudioPlayer } from '../../hooks/useAudioPlayer'
 import { useMediaSession } from '../../hooks/useMediaSession'
 import { recordSongPlay } from '../../services/songService.js'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { usePlayerStore } from '../../store/playerStore.js'
+import { useSleepTimerStore } from '../../store/sleepTimerStore.js'
+import { isMongoObjectId } from '../../utils/mongoId.js'
 import { BackgroundPermissionPrompt } from './BackgroundPermissionPrompt'
 import { ExpandedPlayer } from './ExpandedPlayer'
 import { FloatingPlayer } from './FloatingPlayer'
@@ -26,14 +29,59 @@ function isEditableTarget(target) {
 export function PlayerProvider({ children }) {
   useAudioPlayer()
   useMediaSession()
+  const toast = useToast()
 
   const currentTrack = usePlayerStore((state) => state.currentTrack)
   const isPlaying = usePlayerStore((state) => state.isPlaying)
+  const sleepMode = useSleepTimerStore((state) => state.mode)
   const lastRecordedKeyRef = useRef('')
+
+  const notifySleepExpired = useCallback(() => {
+    toast.info('Sleep timer ended', 'Playback has stopped.')
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification('Echo Sleep Timer', {
+          body: 'Sleep timer ended — playback stopped.',
+        })
+      } catch {
+        // Ignore browsers blocking foreground constructor Notification
+      }
+    }
+  }, [toast])
+
+  useEffect(() => {
+    const onExpiredEvent = () => notifySleepExpired()
+    window.addEventListener('echo:sleep-timer-expired', onExpiredEvent)
+    return () => window.removeEventListener('echo:sleep-timer-expired', onExpiredEvent)
+  }, [notifySleepExpired])
+
+  useEffect(() => {
+    if (sleepMode !== 'duration') return undefined
+
+    const checkTimer = () => {
+      const result = useSleepTimerStore.getState().evaluateTimer()
+      if (result.expired) {
+        usePlayerStore.getState().pause()
+        notifySleepExpired()
+      }
+    }
+
+    checkTimer()
+    const timerId = setInterval(checkTimer, 1000)
+    const onVisibility = () => {
+      if (!document.hidden) checkTimer()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      clearInterval(timerId)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [sleepMode, notifySleepExpired])
 
   useEffect(() => {
     const trackId = currentTrack?.id || currentTrack?._id
-    if (!trackId || !isPlaying) return
+    if (!trackId || !isPlaying || !isMongoObjectId(trackId)) return
     if (lastRecordedKeyRef.current === trackId) return
     lastRecordedKeyRef.current = trackId
     recordSongPlay(trackId).catch(() => {})

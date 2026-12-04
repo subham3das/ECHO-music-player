@@ -403,9 +403,28 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
       headers: { Authorization: `Bearer ${ownerToken}` },
     })
     const addLibBody = await addLibRes.json()
-    assert.equal(addLibRes.status, 400)
-    assert.equal(addLibBody.success, false)
-    assert.match(addLibBody.message, /External links|Community Links/i)
+    assert.equal(addLibRes.status, 200)
+    assert.equal(addLibBody.success, true)
+    assert.equal(addLibBody.data.added, true)
+    assert.equal(addLibBody.data.song.inLibrary, true)
+
+    const libListRes = await fetch(`${baseUrl}/library?sourceType=youtube`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const libListBody = await libListRes.json()
+    assert.equal(libListRes.status, 200)
+    assert.ok(libListBody.data.tracks.some((t) => t.id === playlistTrack.id && t.type === 'youtube'))
+
+    const delLibRes = await fetch(`${baseUrl}/library/${playlistTrack.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    assert.equal(delLibRes.status, 200)
+    const afterDelRes = await fetch(`${baseUrl}/library?sourceType=youtube`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const afterDelBody = await afterDelRes.json()
+    assert.equal(afterDelBody.data.tracks.some((t) => t.id === playlistTrack.id), false)
 
     // Another user CAN favorite and inspect a community-shared link even if legacy visibility was private
     await Song.updateOne({ _id: playlistTrack.id }, { $set: { visibility: 'private' } })
@@ -662,5 +681,17 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     const emptySearchBody = await emptySearchRes.json()
     assert.equal(emptySearchRes.status, 200)
     assert.deepEqual(emptySearchBody.data.results, [])
+
+    // Echo Mix endpoint returns YouTube recommendations without downloading audio
+    https.request = createFakeHttpsRequest(searchFixture)
+    const echoMixRes = await fetch(`${baseUrl}/youtube/echo-mix?limit=5`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const echoMixBody = await echoMixRes.json()
+    assert.equal(echoMixRes.status, 200)
+    assert.equal(echoMixBody.success, true)
+    assert.ok(Array.isArray(echoMixBody.data.tracks))
+    assert.ok(echoMixBody.data.tracks.length >= 1)
+    assert.equal(echoMixBody.data.tracks[0].sourceType, 'youtube')
   })
 })

@@ -22,6 +22,11 @@ export async function searchYoutubeVideos(query, limit = 15) {
   return response.data.data.results
 }
 
+export async function getEchoMix(params = {}) {
+  const response = await api.get('/youtube/echo-mix', { params })
+  return response.data.data
+}
+
 export async function saveYoutubeTrack(payload) {
   const body = {
     ...(payload.url || payload.youtubeUrl

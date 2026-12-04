@@ -432,7 +432,7 @@ export async function getSongDetailsForUser(songId, userId) {
   const isExternal = song.sourceType === 'youtube' || song.sourceType === 'external'
   const [countsMap, inLibrary, uploaderMeta] = await Promise.all([
     getAddedByCountMap([song._id]),
-    isExternal ? false : User.exists({ _id: userId, librarySongs: song._id }),
+    User.exists({ _id: userId, librarySongs: song._id }),
     !isExternal && uploaderId ? getUploaderStatsSummary(uploaderId) : null,
   ])
 
@@ -599,6 +599,7 @@ export async function getHomeFeedForUser(userId) {
     allMostPlayedRaw,
     newUploadDocs,
     communityLinksRaw,
+    recentlySharedRaw,
     globalPool,
     earlyContributors,
   ] = await Promise.all([
@@ -619,8 +620,9 @@ export async function getHomeFeedForUser(userId) {
       { $limit: 30 },
     ]),
     libraryIds.length > 0
-      ? Song.find({ _id: { $in: libraryIds }, sourceType: UPLOADED_SOURCE_TYPES })
+      ? Song.find({ _id: { $in: libraryIds } })
           .populate('uploadedBy', 'name avatar')
+          .populate('sharedBy', 'name avatar')
           .sort({ createdAt: -1 })
           .limit(12)
       : [],
@@ -641,6 +643,11 @@ export async function getHomeFeedForUser(userId) {
       .populate('sharedBy', 'name avatar')
       .populate('uploadedBy', 'name avatar')
       .sort({ playCount: -1, createdAt: -1 })
+      .limit(24),
+    Song.find({ sourceType: EXTERNAL_SOURCE_TYPES })
+      .populate('sharedBy', 'name avatar')
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
       .limit(24),
     Song.find(GLOBAL_SHOWCASE_FILTER)
       .populate('uploadedBy', 'name avatar')
@@ -687,6 +694,7 @@ export async function getHomeFeedForUser(userId) {
   const mostPlayedDocs = dedupeShowcaseDocs(allMostPlayedRaw, 8)
   const trendingDocs = dedupeShowcaseDocs(trendingAllSorted, 8)
   const communityLinkDocs = dedupeShowcaseDocs(communityLinksRaw, 8)
+  const recentlySharedDocs = dedupeShowcaseDocs(recentlySharedRaw, 8)
   const spotlightDoc = mostPlayedDocs[0] || trendingDocs[0] || newUploadDocs[0] || null
 
   const favoriteArtists = new Set(recentDocs.map((s) => (s.artist || '').toLowerCase()).filter(Boolean))
@@ -712,6 +720,7 @@ export async function getHomeFeedForUser(userId) {
     ...mostPlayedDocs,
     ...trendingDocs,
     ...communityLinkDocs,
+    ...recentlySharedDocs,
     ...newUploadDocs,
     ...recommendedDocs,
   ]) {
@@ -727,6 +736,7 @@ export async function getHomeFeedForUser(userId) {
     mostPlayed: mostPlayedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     trending: trendingDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     communityLinks: communityLinkDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
+    recentlyShared: recentlySharedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     newUploads: newUploadDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),
     earlyContributors,
     recommended: recommendedDocs.map((doc) => byId.get(doc._id.toString())).filter(Boolean),

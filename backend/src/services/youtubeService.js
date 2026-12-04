@@ -1,6 +1,8 @@
 import https from 'node:https'
+import { Favorite } from '../models/Favorite.js'
 import { ListeningHistory } from '../models/ListeningHistory.js'
 import { Song } from '../models/Song.js'
+import { User } from '../models/User.js'
 import { serializeSong } from '../utils/songPresenter.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
@@ -15,7 +17,17 @@ import {
 const EXTERNAL_SOURCE_TYPES = { $in: ['external', 'youtube'] }
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000
 const SEARCH_CACHE_MAX_ENTRIES = 50
+const ECHO_MIX_CACHE_TTL_MS = 10 * 60 * 1000
+const ECHO_MIX_CACHE_MAX_ENTRIES = 100
 const youtubeSearchCache = new Map()
+const echoMixCache = new Map()
+
+const FALLBACK_ECHO_MIX_QUERIES = [
+  'chill indie hits official audio',
+  'top acoustic pop songs playlist',
+  'trending bollywood soulful songs',
+  'lofi synthwave chill beats',
+]
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -384,4 +396,180 @@ export async function searchYoutubeTracks({
       existingSong,
     }
   })
+}
+
+export function clearEchoMixCache() {
+  echoMixCache.clear()
+}
+
+function isUsableArtistName(name = '') {
+  const clean = String(name || '').trim().toLowerCase()
+  return Boolean(clean && clean !== 'unknown artist' && clean !== 'unknown' && clean !== 'youtube')
+}
+
+function buildEchoMixQueries({ historyRows = [], favoriteRows = [], libraryDocs = [], seedArtist = '', seedTitle = '' }) {
+  const queries = []
+  const artistCounts = new Map()
+  const seedLabels = []
+
+  const cleanSeedTitle = String(seedTitle || '').trim()
+  const cleanSeedArtist = String(seedArtist || '').trim()
+  if (cleanSeedTitle && isUsableArtistName(cleanSeedArtist)) {
+    queries.push(`${cleanSeedTitle} ${cleanSeedArtist} similar songs`)
+    seedLabels.push(`${cleanSeedArtist}`)
+  } else if (cleanSeedTitle) {
+    queries.push(`${cleanSeedTitle} similar music`)
+    seedLabels.push(cleanSeedTitle)
+  } else if (isUsableArtistName(cleanSeedArtist)) {
+    queries.push(`${cleanSeedArtist} best songs audio`)
+    seedLabels.push(cleanSeedArtist)
+  }
+
+  const recordSongSignal = (song, weight = 1) => {
+    if (!song) return
+    const artist = String(song.artist || '').trim()
+    if (isUsableArtistName(artist)) {
+      artistCounts.set(artist, (artistCounts.get(artist) || 0) + weight)
+    }
+  }
+
+  for (const row of favoriteRows) recordSongSignal(row?.song || row?.youtubeTrack, 3)
+  for (const row of historyRows) recordSongSignal(row?.song, 2)
+  for (const doc of libraryDocs) recordSongSignal(doc, 2)
+
+  const topArtists = Array.from(artistCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([artist]) => artist)
+
+  for (const artist of topArtists) {
+    queries.push(`${artist} mix songs audio`)
+    if (seedLabels.length < 3) seedLabels.push(artist)
+  }
+
+  const recentTitles = [
+    ...favoriteRows.map((r) => r?.song).filter(Boolean),
+    ...historyRows.map((r) => r?.song).filter(Boolean),
+  ]
+    .slice(0, 3)
+    .map((s) => (isUsableArtistName(s.artist) ? `${s.title} ${s.artist} mix` : `${s.title} song mix`))
+
+  queries.push(...recentTitles)
+  queries.push(...FALLBACK_ECHO_MIX_QUERIES)
+
+  const uniqueQueries = Array.from(new Set(queries.map((q) => q.trim()).filter(Boolean)))
+  return {
+    queries: uniqueQueries,
+    basedOn: seedLabels.length > 0 ? seedLabels.join(' · ') : 'Echo Discovery',
+  }
+}
+
+export async function getEchoMixForUser({
+  userId,
+  seedTitle = '',
+  seedArtist = '',
+  excludeYoutubeId = '',
+  refresh = false,
+  limit = 12,
+  searcher,
+} = {}) {
+  const safeLimit = Math.min(20, Math.max(4, Number.parseInt(limit, 10) || 12))
+  const uidStr = userId?.toString() || 'anon'
+  const isTrackSeeded = Boolean(seedTitle?.trim() || seedArtist?.trim())
+  const cacheKey = isTrackSeeded
+    ? `${uidStr}:seed:${seedTitle.trim().toLowerCase()}:${seedArtist.trim().toLowerCase()}`
+    : `${uidStr}:home`
+
+  const cached = echoMixCache.get(cacheKey)
+  if (!refresh && !searcher && cached && cached.expiresAt > Date.now()) {
+    const filtered = excludeYoutubeId
+      ? cached.tracks.filter((t) => t.youtubeId !== excludeYoutubeId)
+      : cached.tracks
+    return {
+      tracks: filtered.slice(0, safeLimit),
+      basedOn: cached.basedOn,
+    }
+  }
+
+  const [historyRows, favoriteRows, userDoc] = await Promise.all([
+    userId
+      ? ListeningHistory.find({ user: userId })
+          .sort({ playedAt: -1 })
+          .limit(20)
+          .populate('song', 'title artist youtubeId')
+      : [],
+    userId
+      ? Favorite.find({ user: userId })
+          .sort({ createdAt: -1 })
+          .limit(15)
+          .populate('song', 'title artist youtubeId')
+      : [],
+    userId ? User.findById(userId).select('librarySongs').lean() : null,
+  ])
+
+  const libraryIds = (userDoc?.librarySongs || []).slice(0, 20)
+  const libraryDocs =
+    libraryIds.length > 0
+      ? await Song.find({ _id: { $in: libraryIds } }).select('title artist youtubeId').lean()
+      : []
+
+  const { queries, basedOn } = buildEchoMixQueries({
+    historyRows,
+    favoriteRows,
+    libraryDocs,
+    seedArtist,
+    seedTitle,
+  })
+
+  const rotationOffset = refresh ? ((cached?.rotation ?? 0) + 1) % Math.max(1, Math.min(3, queries.length)) : 0
+  const primaryQuery = queries[rotationOffset] || queries[0]
+  const secondaryQuery = queries[(rotationOffset + 1) % queries.length]
+
+  const primaryResults = await searchYoutubeTracks({
+    query: primaryQuery,
+    limit: safeLimit + 4,
+    searcher,
+  })
+
+  let combined = [...primaryResults]
+  if (combined.length < safeLimit && secondaryQuery && secondaryQuery !== primaryQuery) {
+    const extraResults = await searchYoutubeTracks({
+      query: secondaryQuery,
+      limit: safeLimit,
+      searcher,
+    }).catch(() => [])
+    combined = [...combined, ...extraResults]
+  }
+
+  const seenYt = new Set()
+  if (excludeYoutubeId) seenYt.add(excludeYoutubeId)
+  const deduped = []
+  for (const item of combined) {
+    if (!item?.youtubeId || seenYt.has(item.youtubeId)) continue
+    seenYt.add(item.youtubeId)
+    deduped.push(item)
+    if (deduped.length >= safeLimit + 4) break
+  }
+
+  if (!searcher) {
+    if (echoMixCache.size >= ECHO_MIX_CACHE_MAX_ENTRIES) {
+      const oldestKey = echoMixCache.keys().next().value
+      if (oldestKey !== undefined) echoMixCache.delete(oldestKey)
+    }
+    echoMixCache.set(cacheKey, {
+      expiresAt: Date.now() + ECHO_MIX_CACHE_TTL_MS,
+      rotation: rotationOffset,
+      tracks: deduped,
+      basedOn,
+    })
+  }
+
+  const finalTracks = excludeYoutubeId
+    ? deduped.filter((t) => t.youtubeId !== excludeYoutubeId)
+    : deduped
+
+  return {
+    tracks: finalTracks.slice(0, safeLimit),
+    basedOn,
+  }
 }

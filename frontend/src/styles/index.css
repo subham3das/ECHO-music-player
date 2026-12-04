@@ -33,6 +33,10 @@ html.light {
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   html,
   body {
     font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -42,6 +46,7 @@ html.light {
     max-width: 100%;
     overflow-x: clip;
     overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
     -webkit-tap-highlight-color: transparent;
   }
 

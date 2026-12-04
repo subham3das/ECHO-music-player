@@ -1,6 +1,7 @@
 import {
   browseYoutubePicks,
   deleteYoutubeTrackForUser,
+  getEchoMixForUser,
   listYoutubeTracksForUser,
   saveYoutubeTrackForUser,
   searchYoutubeTracks,
@@ -62,6 +63,23 @@ export const searchTracks = asyncHandler(async (req, res) => {
     statusCode: 200,
     message: 'YouTube search completed',
     data: { results },
+  })
+})
+
+export const getEchoMix = asyncHandler(async (req, res) => {
+  const result = await getEchoMixForUser({
+    userId: req.user._id,
+    seedTitle: req.query.seedTitle || '',
+    seedArtist: req.query.seedArtist || '',
+    excludeYoutubeId: req.query.excludeYoutubeId || '',
+    refresh: req.query.refresh === '1' || req.query.refresh === 'true',
+    limit: req.query.limit,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Echo Mix generated successfully',
+    data: result,
   })
 })
 

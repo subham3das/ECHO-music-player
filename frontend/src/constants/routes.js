@@ -28,10 +28,10 @@ export const ROUTES = {
 
 export const NAV_ITEMS = [
   { id: 'home', label: 'Home', path: ROUTES.HOME, icon: Home, mobilePrimary: true },
+  { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart, mobilePrimary: true },
   { id: 'library', label: 'Library', path: ROUTES.LIBRARY, icon: Library, mobilePrimary: true },
   { id: 'browse', label: 'Browse Songs', path: ROUTES.BROWSE, icon: Compass, mobilePrimary: true },
   { id: 'playlists', label: 'Playlists', path: ROUTES.PLAYLISTS, icon: ListMusic, mobilePrimary: true },
-  { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart },
   { id: 'upload', label: 'Upload', path: ROUTES.UPLOAD, icon: Upload },
   { id: 'youtube', label: 'Community Links', path: ROUTES.YOUTUBE, icon: Video },
   { id: 'leaderboard', label: 'Top Contributors', path: ROUTES.LEADERBOARD, icon: Trophy },

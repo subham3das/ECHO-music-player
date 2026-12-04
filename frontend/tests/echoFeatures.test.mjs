@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
+import { MOBILE_PRIMARY_NAV_ITEMS } from '../src/constants/routes.js'
+import {
+  computeFadeMultiplier,
+  formatSleepCountdown,
+  useSleepTimerStore,
+} from '../src/store/sleepTimerStore.js'
+import { isMongoObjectId } from '../src/utils/mongoId.js'
+import {
+  filterTracks,
+  shuffleTracksForPlayback,
+  sortTracks,
+  splitTracksBySource,
+} from '../src/utils/trackCollections.js'
+
+describe('Echo v2 Features Unit Suite', () => {
+  beforeEach(() => {
+    useSleepTimerStore.getState().cancelTimer()
+  })
+
+  it('tracks Sleep Timer duration, fade multiplier in last 5s, end_of_song, and expiry', () => {
+    const store = useSleepTimerStore.getState()
+    store.startTimer(15)
+
+    let snap = useSleepTimerStore.getState()
+    assert.equal(snap.mode, 'duration')
+    assert.equal(snap.durationMinutes, 15)
+    assert.equal(snap.fadeMultiplier, 1)
+    assert.ok(snap.endsAt > Date.now())
+
+    // 2.5s before expiry -> fadeMultiplier drops halfway cleanly
+    const fadeCheck = useSleepTimerStore.getState().evaluateTimer(snap.endsAt - 2500)
+    assert.equal(fadeCheck.expired, false)
+    assert.equal(useSleepTimerStore.getState().fadeMultiplier, 0.5)
+
+    // At or past expiry -> expires and resets
+    const expiredCheck = useSleepTimerStore.getState().evaluateTimer(snap.endsAt + 10)
+    assert.equal(expiredCheck.expired, true)
+    snap = useSleepTimerStore.getState()
+    assert.equal(snap.mode, null)
+    assert.equal(snap.fadeMultiplier, 1)
+
+    assert.equal(formatSleepCountdown(65_000), '1:05')
+    assert.equal(formatSleepCountdown(3_600_000), '1:00:00')
+    assert.equal(computeFadeMultiplier(10_000), 1)
+    assert.ok(computeFadeMultiplier(1000) < 0.5)
+
+    store.setEndOfSong()
+    assert.equal(useSleepTimerStore.getState().mode, 'end_of_song')
+    store.cancelTimer()
+    assert.equal(useSleepTimerStore.getState().mode, null)
+  })
+
+  it('splits, searches, sorts, and shuffles Echo uploaded vs YouTube library tracks without mixing', () => {
+    const sample = [
+      { _id: '1', title: 'Alpha Echo', artist: 'Zed', sourceType: 'uploaded', playCount: 4, createdAt: '2026-01-01T00:00:00Z' },
+      { _id: '2', title: 'Beta YT', artist: 'Amy', sourceType: 'external', youtubeId: 'yt123', playCount: 15, createdAt: '2026-01-03T00:00:00Z' },
+      { _id: '3', title: 'Gamma Echo', artist: 'Bob', sourceType: 'uploaded', playCount: 9, createdAt: '2026-01-02T00:00:00Z' },
+    ]
+
+    const { uploaded, youtube } = splitTracksBySource(sample)
+    assert.equal(uploaded.length, 2)
+    assert.equal(youtube.length, 1)
+    assert.equal(youtube[0]._id, '2')
+
+    const byArtist = sortTracks(uploaded, 'artist')
+    assert.deepEqual(byArtist.map((t) => t.artist), ['Bob', 'Zed'])
+
+    const byPlays = sortTracks(uploaded, 'plays')
+    assert.deepEqual(byPlays.map((t) => t._id), ['3', '1'])
+
+    const searched = filterTracks(uploaded, { search: 'gamma' })
+    assert.equal(searched.length, 1)
+    assert.equal(searched[0]._id, '3')
+
+    const { first, upcoming } = shuffleTracksForPlayback(uploaded)
+    assert.ok(first)
+    assert.equal(upcoming.length, 1)
+    assert.notEqual(first._id, upcoming[0]._id)
+  })
+
+  it('configures 5 mobile bottom nav primary items and identifies ObjectIds vs ephemeral yt: IDs', () => {
+    assert.deepEqual(
+      MOBILE_PRIMARY_NAV_ITEMS.map((item) => item.id),
+      ['home', 'favorites', 'library', 'browse', 'playlists'],
+    )
+    assert.equal(isMongoObjectId('65f1a2b3c4d5e6f7a8b9c0d1'), true)
+    assert.equal(isMongoObjectId('yt:7wtfhZwyrcc'), false)
+    assert.equal(isMongoObjectId(''), false)
+  })
+})

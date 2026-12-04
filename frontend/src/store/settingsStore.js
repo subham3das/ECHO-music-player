@@ -6,6 +6,7 @@ export const useSettingsStore = create()(
     (set) => ({
       defaultVolume: 0.85,
       autoplay: true,
+      autoMix: true,
 
       setDefaultVolume: (volume) => {
         const clamped = Math.min(1, Math.max(0, Number(volume) || 0))
@@ -13,6 +14,8 @@ export const useSettingsStore = create()(
       },
 
       setAutoplay: (autoplay) => set({ autoplay: Boolean(autoplay) }),
+
+      setAutoMix: (autoMix) => set({ autoMix: Boolean(autoMix) }),
     }),
     {
       name: 'echo-settings-storage',

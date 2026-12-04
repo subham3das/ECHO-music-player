@@ -60,9 +60,7 @@ export function MiniPlayer() {
 
               <div className="flex shrink-0 items-center gap-1">
                 <FavoriteButton track={currentTrack} size="md" />
-                {currentTrack.type !== 'youtube' && (
-                  <LibraryButton track={currentTrack} size="md" />
-                )}
+                <LibraryButton track={currentTrack} size="md" />
 
                 <button
                   type="button"

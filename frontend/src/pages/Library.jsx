@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowUpToLine,
@@ -46,12 +46,13 @@ import { useSongStore } from '../store/songStore.js'
 import { resolveArtworkUrl } from '../utils/artwork.js'
 import { cn } from '../utils/cn'
 import { formatDuration } from '../utils/format'
-
-const FILTER_TABS = [
-  { label: 'All', value: 'all' },
-  { label: 'Recently Added', value: 'recent' },
-  { label: 'Artists', value: 'artists' },
-]
+import {
+  COLLECTION_SORT_OPTIONS,
+  filterTracks,
+  shuffleTracksForPlayback,
+  sortTracks,
+  splitTracksBySource,
+} from '../utils/trackCollections.js'
 
 const WAVE_BARS = [
   { delay: 0, heights: [0.35, 1, 0.45] },
@@ -317,6 +318,7 @@ export function Library() {
   const tracks = useLibraryStore((state) => state.tracks)
   const isLoading = useLibraryStore((state) => state.isLoading)
   const error = useLibraryStore((state) => state.error)
+  const hasLoaded = useLibraryStore((state) => state.hasLoaded)
   const fetchLibrary = useLibraryStore((state) => state.fetchLibrary)
   const removeLibraryTrack = useLibraryStore((state) => state.removeTrack)
   const removeFromLibrary = useLibraryStore((state) => state.removeFromLibrary)
@@ -340,16 +342,21 @@ export function Library() {
 
   const toast = useToast()
 
+  const [sourceTab, setSourceTab] = useState('uploaded')
   const [searchOpen, setSearchOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [filterMode, setFilterMode] = useState('all')
+  const [sortBy, setSortBy] = useState('recent')
   const [selectedArtist, setSelectedArtist] = useState('')
   const [trackToDelete, setTrackToDelete] = useState(null)
   const [songToEdit, setSongToEdit] = useState(null)
   const [trackForPlaylist, setTrackForPlaylist] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isYoutubeModalOpen, setIsYoutubeModalOpen] = useState(false)
+
+  const refreshLibrary = useCallback(() => {
+    fetchLibrary().catch(() => {})
+  }, [fetchLibrary])
 
   useEffect(() => {
     if (!hasLoadedFavorites) {
@@ -358,34 +365,45 @@ export function Library() {
   }, [fetchFavorites, hasLoadedFavorites])
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchLibrary({
-        search: search.trim() || undefined,
-        artist: filterMode === 'artists' && selectedArtist ? selectedArtist : undefined,
-      }).catch(() => {})
-    }, 220)
+    if (!hasLoaded) {
+      refreshLibrary()
+    }
+  }, [hasLoaded, refreshLibrary])
 
-    return () => clearTimeout(timer)
-  }, [search, filterMode, selectedArtist, fetchLibrary])
+  useEffect(() => {
+    window.addEventListener('echo:refresh', refreshLibrary)
+    return () => window.removeEventListener('echo:refresh', refreshLibrary)
+  }, [refreshLibrary])
+
+  const { uploaded: echoTracks, youtube: youtubeTracks } = useMemo(
+    () => splitTracksBySource(tracks),
+    [tracks],
+  )
+
+  const sourceTabs = useMemo(
+    () => [
+      { label: `🎵 Echo Songs (${echoTracks.length})`, value: 'uploaded' },
+      { label: `▶ YouTube Songs (${youtubeTracks.length})`, value: 'youtube' },
+    ],
+    [echoTracks.length, youtubeTracks.length],
+  )
+
+  const activeSourceTracks = sourceTab === 'youtube' ? youtubeTracks : echoTracks
 
   const artistOptions = useMemo(() => {
     const unique = Array.from(
-      new Set(tracks.map((track) => track.artist || 'Unknown Artist')),
+      new Set(activeSourceTracks.map((track) => track.artist || track.channel || 'Unknown Artist')),
     ).sort()
     return [
       { label: 'All Artists', value: '' },
       ...unique.map((artist) => ({ label: artist, value: artist })),
     ]
-  }, [tracks])
+  }, [activeSourceTracks])
 
   const displayedTracks = useMemo(() => {
-    if (filterMode === 'recent') {
-      return [...tracks].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      )
-    }
-    return tracks
-  }, [tracks, filterMode])
+    const filtered = filterTracks(activeSourceTracks, { search, artist: selectedArtist })
+    return sortTracks(filtered, sortBy)
+  }, [activeSourceTracks, search, selectedArtist, sortBy])
 
   const favoriteIds = useMemo(
     () => new Set(favorites.map((item) => item.id || item._id)),
@@ -417,12 +435,10 @@ export function Library() {
   }
 
   const handleShufflePlay = () => {
-    if (displayedTracks.length === 0) return
+    const { first, upcoming } = shuffleTracksForPlayback(displayedTracks)
+    if (!first) return
     if (!shuffleMode) toggleShuffle()
-    const pool = [...displayedTracks]
-    const pickIdx = Math.floor(Math.random() * pool.length)
-    const [first] = pool.splice(pickIdx, 1)
-    playTrack(first, pool)
+    playTrack(first, upcoming)
   }
 
   const handleAddToQueue = (track) => enqueueTrackWithFeedback(toast, addToQueue, track, 'queue')
@@ -522,13 +538,13 @@ export function Library() {
 
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-xs font-medium text-echo-muted">
-            Library · {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} · 🎵 Echo Audio
+            Library · {echoTracks.length} Echo · {youtubeTracks.length} YouTube
           </p>
           <h1 className="truncate text-2xl font-bold tracking-tight text-echo-text sm:text-3xl">
             My Library
           </h1>
           <p className="truncate text-sm text-echo-muted underline decoration-echo-border underline-offset-4">
-            Echo Uploaded Songs
+            {sourceTab === 'youtube' ? 'Saved YouTube Songs' : 'Echo Uploaded Songs'}
           </p>
 
           <div className="flex items-center gap-2 pt-2">
@@ -567,7 +583,7 @@ export function Library() {
               aria-expanded={filtersOpen}
               className={cn(
                 'flex h-7 cursor-pointer items-center justify-center rounded-full border px-2.5 text-echo-text transition-colors',
-                filtersOpen || filterMode !== 'all'
+                filtersOpen || sortBy !== 'recent' || selectedArtist
                   ? 'border-echo-text bg-echo-text/10'
                   : 'border-echo-text/40 hover:bg-[var(--echo-hover)]',
               )}
@@ -578,26 +594,29 @@ export function Library() {
         </div>
       </div>
 
-      {(filtersOpen || filterMode !== 'all') && (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <Tabs
-            items={FILTER_TABS}
-            activeValue={filterMode}
-            onChange={(value) => {
-              setFilterMode(value)
-              if (value !== 'artists') setSelectedArtist('')
-            }}
+      <Tabs
+        items={sourceTabs}
+        activeValue={sourceTab}
+        onChange={(value) => {
+          setSourceTab(value)
+          setSelectedArtist('')
+        }}
+      />
+
+      {(filtersOpen || sortBy !== 'recent' || selectedArtist) && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Dropdown
+            options={COLLECTION_SORT_OPTIONS}
+            value={sortBy}
+            onChange={setSortBy}
+            placeholder="Sort tracks"
           />
-          {filterMode === 'artists' && (
-            <div className="w-full sm:w-48">
-              <Dropdown
-                options={artistOptions}
-                value={selectedArtist}
-                onChange={setSelectedArtist}
-                placeholder="Choose artist"
-              />
-            </div>
-          )}
+          <Dropdown
+            options={artistOptions}
+            value={selectedArtist}
+            onChange={setSelectedArtist}
+            placeholder="Filter by artist"
+          />
         </div>
       )}
 

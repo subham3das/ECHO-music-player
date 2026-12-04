@@ -4,9 +4,11 @@ import { getErrorMessage } from '../utils/errors.js'
 
 const RECENT_SEARCHES_KEY = 'echo-yt-recent-searches'
 const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000
+const ECHO_MIX_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_SEARCH_CACHE_ENTRIES = 25
 
 let inFlightYoutubeFetch = null
+let inFlightEchoMixFetch = null
 const youtubeSearchCache = new Map()
 
 function readRecentSearches() {
@@ -62,11 +64,17 @@ export const useYoutubeStore = create((set, get) => ({
   recentSearches: readRecentSearches(),
   isSearching: false,
   searchError: null,
+  echoMix: [],
+  echoMixSeeds: [],
+  echoMixFetchedAt: 0,
+  isEchoMixLoading: false,
+  echoMixError: null,
 
   setCurrentYoutubeTrack: (track) => set({ currentYoutubeTrack: track }),
 
   clearTracks: () => {
     inFlightYoutubeFetch = null
+    inFlightEchoMixFetch = null
     youtubeSearchCache.clear()
     set({
       tracks: [],
@@ -78,7 +86,48 @@ export const useYoutubeStore = create((set, get) => ({
       searchResults: [],
       isSearching: false,
       searchError: null,
+      echoMix: [],
+      echoMixSeeds: [],
+      echoMixFetchedAt: 0,
+      isEchoMixLoading: false,
+      echoMixError: null,
     })
+  },
+
+  fetchEchoMix: async ({ refresh = false, limit = 12 } = {}) => {
+    const state = get()
+    if (!refresh && state.echoMix.length > 0 && Date.now() - state.echoMixFetchedAt < ECHO_MIX_CACHE_TTL_MS) {
+      return state.echoMix
+    }
+    if (inFlightEchoMixFetch && !refresh) return inFlightEchoMixFetch
+
+    set({ isEchoMixLoading: true, echoMixError: null })
+    const req = youtubeService
+      .getEchoMix({ ...(refresh ? { refresh: '1' } : {}), limit })
+      .then((data) => {
+        const synced = reconcileResultsWithTracks(data?.tracks || [], get().tracks)
+        set({
+          echoMix: synced,
+          echoMixSeeds: data?.seeds || [],
+          echoMixFetchedAt: Date.now(),
+          isEchoMixLoading: false,
+          echoMixError: null,
+        })
+        return synced
+      })
+      .catch((error) => {
+        set({
+          isEchoMixLoading: false,
+          echoMixError: getErrorMessage(error, 'Unable to load Echo Mix right now.'),
+        })
+        throw error
+      })
+      .finally(() => {
+        if (inFlightEchoMixFetch === req) inFlightEchoMixFetch = null
+      })
+
+    inFlightEchoMixFetch = req
+    return req
   },
 
   clearSearch: () =>
@@ -205,6 +254,7 @@ export const useYoutubeStore = create((set, get) => ({
         set((state) => ({
           tracks: mergeUniqueTracks(incoming, state.tracks),
           searchResults: markAdded(state.searchResults),
+          echoMix: markAdded(state.echoMix),
         }))
       }
       return result
@@ -257,6 +307,7 @@ export const useYoutubeStore = create((set, get) => ({
             ? null
             : state.currentYoutubeTrack,
         searchResults: unmarkDeleted(state.searchResults),
+        echoMix: unmarkDeleted(state.echoMix),
       }))
     } catch (error) {
       const message = getErrorMessage(error, 'Failed to delete YouTube track.')

@@ -28,8 +28,10 @@ export function Settings() {
 
   const defaultVolume = useSettingsStore((state) => state.defaultVolume)
   const autoplay = useSettingsStore((state) => state.autoplay)
+  const autoMix = useSettingsStore((state) => state.autoMix)
   const setDefaultVolume = useSettingsStore((state) => state.setDefaultVolume)
   const setAutoplay = useSettingsStore((state) => state.setAutoplay)
+  const setAutoMix = useSettingsStore((state) => state.setAutoMix)
   const setPlayerVolume = usePlayerStore((state) => state.setVolume)
 
   const songs = useSongStore((state) => state.songs)
@@ -188,6 +190,33 @@ export function Settings() {
             <span
               className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
                 autoplay ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-echo-border pt-4">
+          <div>
+            <p className="text-sm font-medium text-echo-text">Auto Mix similar songs</p>
+            <p className="mt-0.5 text-xs text-echo-muted">
+              When your queue finishes, continue playing similar YouTube music discoveries.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoMix}
+            aria-label="Toggle Auto Mix similar songs"
+            onClick={() => setAutoMix(!autoMix)}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${
+              autoMix
+                ? 'border-echo-primary bg-echo-primary'
+                : 'border-echo-border bg-echo-surface'
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                autoMix ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
           </button>

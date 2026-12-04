@@ -3,6 +3,8 @@ import { Heart } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { cn } from '../../utils/cn'
+import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
+import { isMongoObjectId } from '../../utils/mongoId.js'
 
 export function FavoriteButton({
   track,
@@ -19,16 +21,24 @@ export function FavoriteButton({
   const toggleFavorite = useFavoriteStore((state) => state.toggleFavorite)
   const toast = useToast()
 
-  const handleClick = (event) => {
+  const handleClick = async (event) => {
     if (stopPropagation) event.stopPropagation()
     if (!track || !trackId) return
     if (onToggle) {
       onToggle(track)
       return
     }
-    toggleFavorite({ ...track, _id: trackId }).catch((err) => {
+    try {
+      let targetTrack = { ...track, _id: trackId }
+      if (!isMongoObjectId(trackId) && track.youtubeId) {
+        const saved = await saveEchoMixTrackToEcho(track)
+        if (!saved) return
+        targetTrack = saved
+      }
+      await toggleFavorite({ ...targetTrack, _id: targetTrack._id || targetTrack.id })
+    } catch (err) {
       toast.error('Favorite failed', err?.message || 'Unable to update favorite status.')
-    })
+    }
   }
 
   const sizeClass = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-10 w-10' : 'h-9 w-9'

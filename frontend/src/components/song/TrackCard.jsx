@@ -235,7 +235,7 @@ export function TrackCard({
             size="sm"
             onToggle={onFavorite}
           />
-          {!isYoutube && <LibraryButton track={track} size="sm" />}
+          <LibraryButton track={track} size="sm" />
           <div ref={menuRef} className="relative" onClick={(e) => e.stopPropagation()}>
             <Button
               variant="ghost"
@@ -290,7 +290,7 @@ export function TrackCard({
                       Song details
                     </button>
                   )}
-                  {onAddToLibrary && !resolvedInLibrary && !isYoutube && (
+                  {onAddToLibrary && !resolvedInLibrary && (
                     <button
                       type="button"
                       onClick={() => {

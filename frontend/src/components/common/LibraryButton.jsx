@@ -3,6 +3,8 @@ import { Check, Plus } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { cn } from '../../utils/cn'
+import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
+import { isMongoObjectId } from '../../utils/mongoId.js'
 
 export function LibraryButton({
   track,
@@ -20,15 +22,27 @@ export function LibraryButton({
 
   const isAdded = inStore
 
-  const handleClick = (event) => {
+  const handleClick = async (event) => {
     if (stopPropagation) event.stopPropagation()
     if (!track || !trackId) return
     const nextAdded = !isAdded
     onAfterToggle?.(nextAdded)
-    toggleLibrary({ ...track, _id: trackId, id: trackId }).catch(() => {
+    try {
+      let targetTrack = { ...track, _id: trackId, id: trackId }
+      if (!isMongoObjectId(trackId) && track.youtubeId) {
+        const saved = await saveEchoMixTrackToEcho(track)
+        if (!saved) {
+          onAfterToggle?.(!nextAdded)
+          return
+        }
+        const savedId = saved._id || saved.id
+        targetTrack = { ...saved, _id: savedId, id: savedId }
+      }
+      await toggleLibrary(targetTrack)
+    } catch {
       onAfterToggle?.(!nextAdded)
       toast.error('Library update failed', 'Could not update your library.')
-    })
+    }
   }
 
   const sizeClass = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-10 w-10' : 'h-9 w-9'

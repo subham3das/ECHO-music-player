@@ -283,27 +283,25 @@ export function SongDetails() {
               className="border border-echo-border bg-echo-surface/70"
             />
 
-            {!isYoutube && (
-              <LibraryButton
-                track={song}
-                size="lg"
-                onAfterToggle={(nextAdded) => {
-                  setSong((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          inLibrary: nextAdded,
-                          addedByCount: Math.max(
-                            0,
-                            (prev.addedByCount ?? (nextAdded ? 0 : 1)) + (nextAdded ? 1 : -1),
-                          ),
-                        }
-                      : prev,
-                  )
-                }}
-                className="border border-echo-border bg-echo-surface/70"
-              />
-            )}
+            <LibraryButton
+              track={song}
+              size="lg"
+              onAfterToggle={(nextAdded) => {
+                setSong((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        inLibrary: nextAdded,
+                        addedByCount: Math.max(
+                          0,
+                          (prev.addedByCount ?? (nextAdded ? 0 : 1)) + (nextAdded ? 1 : -1),
+                        ),
+                      }
+                    : prev,
+                )
+              }}
+              className="border border-echo-border bg-echo-surface/70"
+            />
 
             <Button
               variant="outline"

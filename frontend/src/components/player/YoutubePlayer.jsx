@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { App as CapApp } from '@capacitor/app'
 import { usePlayerStore } from '../../store/playerStore.js'
-import { useSettingsStore } from '../../store/settingsStore.js'
+import { useSleepTimerStore } from '../../store/sleepTimerStore.js'
+import { handleTrackPlaybackEnded } from '../../utils/autoMix.js'
 import { cn } from '../../utils/cn'
 import { isNativeAndroid } from '../../utils/nativeBridge.js'
 
@@ -49,6 +50,7 @@ export function YoutubePlayer() {
   const isMuted = usePlayerStore((state) => state.isMuted)
   const seekTarget = usePlayerStore((state) => state.seekTarget)
   const seekVersion = usePlayerStore((state) => state.seekVersion)
+  const fadeMultiplier = useSleepTimerStore((state) => state.fadeMultiplier)
 
   const isYoutubeActive = currentTrack?.type === 'youtube' && Boolean(currentTrack.youtubeId)
   const targetVideoId = isYoutubeActive ? currentTrack.youtubeId : null
@@ -72,7 +74,8 @@ export function YoutubePlayer() {
 
     const applyAudioSettings = (player) => {
       const store = usePlayerStore.getState()
-      player.setVolume?.(Math.round((store.volume ?? 0.85) * 100))
+      const fade = useSleepTimerStore.getState().fadeMultiplier
+      player.setVolume?.(Math.round((store.volume ?? 0.85) * fade * 100))
       if (store.isMuted || store.volume === 0) {
         player.mute?.()
       } else {
@@ -163,15 +166,15 @@ export function YoutubePlayer() {
                   store.setPlaybackStatus({ isBuffering: false, isPlaying: false })
                 }
               } else if (event.data === ENDED) {
-                if (store.repeatMode === 'one') {
+                if (useSleepTimerStore.getState().mode === 'end_of_song') {
+                  handleTrackPlaybackEnded(store.currentTrack).catch(() => {})
+                } else if (store.repeatMode === 'one') {
                   lastSeekAtRef.current = Date.now()
                   seekExpectedTargetRef.current = 0
                   event.target.seekTo?.(0, true)
                   event.target.playVideo?.()
-                } else if (!useSettingsStore.getState().autoplay) {
-                  store.pause()
                 } else {
-                  store.next()
+                  handleTrackPlaybackEnded(store.currentTrack).catch(() => {})
                 }
               }
             },
@@ -267,17 +270,17 @@ export function YoutubePlayer() {
     }
   }, [seekTarget, seekVersion, isYoutubeActive])
 
-  // Volume & Mute sync
+  // Volume & Mute sync (applies Sleep Timer fade multiplier)
   useEffect(() => {
     const player = ytPlayerRef.current
     if (!player || !isReadyRef.current || !isYoutubeActive) return
-    player.setVolume?.(Math.round((volume ?? 0.85) * 100))
+    player.setVolume?.(Math.round((volume ?? 0.85) * fadeMultiplier * 100))
     if (isMuted || volume === 0) {
       player.mute?.()
     } else {
       player.unMute?.()
     }
-  }, [volume, isMuted, isYoutubeActive])
+  }, [volume, isMuted, fadeMultiplier, isYoutubeActive])
 
   // Enforce foreground-only YouTube playback on native Android only (web keeps playing across tabs/minimized windows)
   useEffect(() => {

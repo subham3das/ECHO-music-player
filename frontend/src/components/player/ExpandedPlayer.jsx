@@ -8,24 +8,31 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  Plus,
   Repeat,
   Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
+  Timer,
   UserCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
+import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
+import { formatSleepCountdown, useSleepTimerStore } from '../../store/sleepTimerStore.js'
+import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { cn } from '../../utils/cn'
+import { isMongoObjectId } from '../../utils/mongoId.js'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
 import { Button, ErrorMessage } from '../ui'
 import { PlayerArtwork } from './PlayerArtwork'
 import { SeekBar } from './SeekBar'
+import { SleepTimerModal } from './SleepTimerModal'
 
 export function ExpandedPlayer() {
   const isExpanded = usePlayerStore((state) => state.isExpanded)
@@ -53,11 +60,31 @@ export function ExpandedPlayer() {
   const toggleQueueOpen = usePlayerStore((state) => state.toggleQueueOpen)
 
   const [menuOpen, setMenuOpen] = useState(false)
+  const [sleepModalOpen, setSleepModalOpen] = useState(false)
+  const [savingToEcho, setSavingToEcho] = useState(false)
+
+  const sleepMode = useSleepTimerStore((state) => state.mode)
+  const sleepRemainingMs = useSleepTimerStore((state) => state.remainingMs)
+  const toast = useToast()
 
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat
   const trackId = currentTrack?.id || currentTrack?._id
   const uploaderId = currentTrack?.uploadedBy?._id || currentTrack?.uploadedBy?.id
   const isYoutube = currentTrack?.type === 'youtube'
+  const isUnsavedMixTrack = Boolean(isYoutube && trackId && !isMongoObjectId(trackId) && currentTrack?.youtubeId)
+
+  const handleSaveToEcho = async () => {
+    if (!currentTrack || savingToEcho) return
+    setSavingToEcho(true)
+    try {
+      await saveEchoMixTrackToEcho(currentTrack)
+      toast.success('Added to Echo', `${currentTrack.title} saved to Community Links.`)
+    } catch {
+      toast.error('Save failed', 'Could not add song to Echo.')
+    } finally {
+      setSavingToEcho(false)
+    }
+  }
 
   useEffect(() => {
     if (!isExpanded || !currentTrack) return undefined
@@ -121,19 +148,44 @@ export function ExpandedPlayer() {
               Now Playing
             </span>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="Track options"
-              className={cn(
-                isYoutube
-                  ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
-                  : 'text-echo-text',
-              )}
-            >
-              <MoreHorizontal className="h-5 w-5" />
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  setSleepModalOpen(true)
+                }}
+                aria-label="Sleep timer"
+                className={cn(
+                  'flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors',
+                  sleepMode
+                    ? 'bg-echo-primary text-white shadow-sm'
+                    : isYoutube
+                      ? 'bg-black/35 text-white hover:bg-black/55'
+                      : 'text-echo-text hover:bg-[var(--echo-hover)]',
+                )}
+              >
+                <Timer className="h-4 w-4 shrink-0" />
+                {sleepMode === 'duration' && (
+                  <span className="tabular-nums">{formatSleepCountdown(sleepRemainingMs)}</span>
+                )}
+                {sleepMode === 'end_of_song' && <span>End of track</span>}
+              </button>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="Track options"
+                className={cn(
+                  isYoutube
+                    ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : 'text-echo-text',
+                )}
+              >
+                <MoreHorizontal className="h-5 w-5" />
+              </Button>
+            </div>
           </div>
 
           <div className="mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 py-1 sm:gap-6 sm:py-2">
@@ -185,12 +237,26 @@ export function ExpandedPlayer() {
                   {currentTrack.artist || 'Unknown Artist'}
                 </p>
                 {isYoutube ? (
-                  <p className="mt-1 inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
-                    {currentTrack.sharedBy?.name
-                      ? `Shared by ${currentTrack.sharedBy.name} · `
-                      : ''}
-                    Background playback is not supported
-                  </p>
+                  <div className="mt-1 flex flex-col items-center gap-1.5">
+                    <p className="inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
+                      {currentTrack.sharedBy?.name
+                        ? `Shared by ${currentTrack.sharedBy.name} · `
+                        : ''}
+                      {isUnsavedMixTrack ? 'Auto Mix · ' : ''}
+                      Foreground playback
+                    </p>
+                    {isUnsavedMixTrack && (
+                      <button
+                        type="button"
+                        disabled={savingToEcho}
+                        onClick={handleSaveToEcho}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-echo-primary px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition-transform active:scale-95 hover:opacity-95 disabled:opacity-60"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{savingToEcho ? 'Adding...' : 'Add to Echo'}</span>
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   currentTrack.uploadedBy?.name && (
                     <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
@@ -212,7 +278,7 @@ export function ExpandedPlayer() {
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
-                {!isYoutube && <LibraryButton track={currentTrack} size="lg" />}
+                <LibraryButton track={currentTrack} size="lg" />
                 <button
                   type="button"
                   onClick={toggleQueueOpen}
@@ -259,7 +325,28 @@ export function ExpandedPlayer() {
                       className="h-1 flex-1 cursor-pointer accent-[var(--echo-wave-active)]"
                     />
                   </div>
-                  {trackId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setSleepModalOpen(true)
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-echo-text hover:bg-[var(--echo-hover)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Timer className="h-3.5 w-3.5 text-echo-primary" />
+                      <span>Sleep timer</span>
+                    </span>
+                    {sleepMode === 'duration' && (
+                      <span className="text-[11px] font-semibold tabular-nums text-echo-primary">
+                        {formatSleepCountdown(sleepRemainingMs)}
+                      </span>
+                    )}
+                    {sleepMode === 'end_of_song' && (
+                      <span className="text-[11px] font-semibold text-echo-primary">Track end</span>
+                    )}
+                  </button>
+                  {trackId && isMongoObjectId(trackId) && (
                     <Link
                       to={`${ROUTES.SONG_DETAIL}/${trackId}`}
                       onClick={() => {
@@ -459,6 +546,7 @@ export function ExpandedPlayer() {
           </div>
         </motion.div>
       )}
+      <SleepTimerModal isOpen={sleepModalOpen} onClose={() => setSleepModalOpen(false)} />
     </AnimatePresence>
   )
 }

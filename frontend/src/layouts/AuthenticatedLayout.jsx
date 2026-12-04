@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { LogOut, Menu, Moon, RefreshCw, Sun, X } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Avatar, Button, EchoLogo } from '../components/ui'
 import { PlayerProvider } from '../components/player/PlayerProvider'
@@ -42,9 +42,52 @@ function NavLinks({ items, onNavigate }) {
 export function AuthenticatedLayout() {
   const { user, logout } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [pullDistance, setPullDistance] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const touchStartYRef = useRef(null)
   const hasActiveTrack = usePlayerStore((state) => Boolean(state.currentTrack))
+  const isExpanded = usePlayerStore((state) => state.isExpanded)
   const mode = useThemeStore((state) => state.mode)
   const toggleMode = useThemeStore((state) => state.toggleMode)
+
+  const handleTouchStart = (e) => {
+    if (isExpanded || isRefreshing || window.scrollY > 2) {
+      touchStartYRef.current = null
+      return
+    }
+    touchStartYRef.current = e.touches?.[0]?.clientY ?? null
+  }
+
+  const handleTouchMove = (e) => {
+    if (touchStartYRef.current === null || isExpanded || isRefreshing) return
+    if (window.scrollY > 2) {
+      touchStartYRef.current = null
+      setPullDistance(0)
+      return
+    }
+    const currentY = e.touches?.[0]?.clientY ?? touchStartYRef.current
+    const delta = currentY - touchStartYRef.current
+    if (delta > 12) {
+      setPullDistance(Math.min(76, Math.round((delta - 12) * 0.5)))
+    } else if (pullDistance > 0) {
+      setPullDistance(0)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    if (pullDistance >= 52 && !isRefreshing) {
+      setIsRefreshing(true)
+      setPullDistance(44)
+      window.dispatchEvent(new CustomEvent('echo:refresh'))
+      setTimeout(() => {
+        setIsRefreshing(false)
+        setPullDistance(0)
+      }, 650)
+    } else {
+      setPullDistance(0)
+    }
+    touchStartYRef.current = null
+  }
 
   return (
     <PlayerProvider>
@@ -169,11 +212,31 @@ export function AuthenticatedLayout() {
         </header>
 
         <main
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
           className={cn(
             'min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8',
-            hasActiveTrack ? 'pb-44 md:pb-32' : 'pb-28 md:pb-10',
+            hasActiveTrack ? 'pb-44 md:pb-32' : 'pb-24 md:pb-10',
           )}
         >
+          {(pullDistance > 0 || isRefreshing) && (
+            <div
+              style={{ height: `${pullDistance}px` }}
+              className="flex items-center justify-center overflow-hidden transition-[height] duration-150 md:hidden"
+            >
+              <div className="flex items-center gap-2 rounded-full border border-echo-border bg-echo-surface px-3 py-1 text-xs font-medium text-echo-muted shadow-sm">
+                <RefreshCw
+                  className={cn(
+                    'h-3.5 w-3.5 text-echo-primary',
+                    (isRefreshing || pullDistance >= 52) && 'animate-spin',
+                  )}
+                />
+                <span>{isRefreshing ? 'Refreshing...' : 'Pull to refresh'}</span>
+              </div>
+            </div>
+          )}
           <div className="mx-auto w-full min-w-0 max-w-6xl">
             <Outlet />
           </div>
@@ -182,9 +245,9 @@ export function AuthenticatedLayout() {
 
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-[55] border-t border-echo-border/80 bg-echo-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.4)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-[55] border-t border-echo-border/80 bg-echo-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl dark:shadow-[0_-4px_24px_rgba(0,0,0,0.45)] md:hidden"
       >
-        <div className="grid h-16 grid-cols-4 items-center px-2">
+        <div className="grid h-[58px] grid-cols-5 items-center gap-1 px-2">
           {MOBILE_PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon
             return (
@@ -192,18 +255,32 @@ export function AuthenticatedLayout() {
                 key={item.id}
                 to={item.path}
                 end={item.path === '/'}
+                aria-label={item.label}
+                title={item.label}
                 onClick={() => usePlayerStore.getState().setExpanded(false)}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors',
-                    isActive ? 'text-echo-text font-semibold' : 'text-echo-muted hover:text-echo-text',
+                    'relative flex h-11 min-h-[44px] items-center justify-center rounded-2xl transition-transform active:scale-90',
+                    isActive ? 'text-echo-primary' : 'text-echo-muted hover:text-echo-text',
                   )
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <Icon className={cn('h-5 w-5', isActive && 'stroke-[2.25]')} />
-                    <span>{item.label}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="echo-mobile-nav-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                        className="absolute inset-x-2 inset-y-1 rounded-2xl border border-echo-primary/25 bg-echo-primary/12"
+                      />
+                    )}
+                    <motion.span
+                      animate={{ scale: isActive ? 1.12 : 1, y: isActive ? -1 : 0 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                      className="relative z-10 flex items-center justify-center"
+                    >
+                      <Icon className={cn('h-5 w-5 transition-all', isActive && 'stroke-[2.35]')} />
+                    </motion.span>
                   </>
                 )}
               </NavLink>

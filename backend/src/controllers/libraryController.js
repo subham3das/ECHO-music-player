@@ -11,6 +11,7 @@ export const getLibrary = asyncHandler(async (req, res) => {
     userId: req.user._id,
     search: req.query.search,
     artist: req.query.artist,
+    sourceType: req.query.sourceType,
   })
 
   return sendResponse(res, {

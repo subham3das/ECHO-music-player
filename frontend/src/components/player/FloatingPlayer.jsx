@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
@@ -5,6 +6,7 @@ import {
   Maximize2,
   Pause,
   Play,
+  Plus,
   Repeat,
   Repeat1,
   Shuffle,
@@ -13,8 +15,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
+import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { cn } from '../../utils/cn'
+import { isMongoObjectId } from '../../utils/mongoId.js'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
 import { Button } from '../ui'
@@ -33,6 +38,8 @@ export function FloatingPlayer() {
   const shuffleMode = usePlayerStore((state) => state.shuffleMode)
   const isQueueOpen = usePlayerStore((state) => state.isQueueOpen)
   const isBuffering = usePlayerStore((state) => state.isBuffering)
+  const [savingToEcho, setSavingToEcho] = useState(false)
+  const toast = useToast()
   const error = usePlayerStore((state) => state.error)
 
   const togglePlay = usePlayerStore((state) => state.togglePlay)
@@ -106,10 +113,31 @@ export function FloatingPlayer() {
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
+                {currentTrack.type === 'youtube' &&
+                  currentTrack.youtubeId &&
+                  !isMongoObjectId(currentTrack.id || currentTrack._id) && (
+                    <button
+                      type="button"
+                      disabled={savingToEcho}
+                      onClick={async () => {
+                        setSavingToEcho(true)
+                        try {
+                          await saveEchoMixTrackToEcho(currentTrack)
+                          toast.success('Added to Echo', `${currentTrack.title} saved.`)
+                        } catch {
+                          toast.error('Add failed', 'Could not save to Echo.')
+                        } finally {
+                          setSavingToEcho(false)
+                        }
+                      }}
+                      className="mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-echo-primary px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{savingToEcho ? 'Adding...' : 'Echo'}</span>
+                    </button>
+                  )}
                 <FavoriteButton track={currentTrack} size="sm" />
-                {currentTrack.type !== 'youtube' && (
-                  <LibraryButton track={currentTrack} size="sm" />
-                )}
+                <LibraryButton track={currentTrack} size="sm" />
               </div>
             </div>
 
