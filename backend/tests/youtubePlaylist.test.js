@@ -682,7 +682,7 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(emptySearchRes.status, 200)
     assert.deepEqual(emptySearchBody.data.results, [])
 
-    // Echo Mix endpoint returns YouTube recommendations without downloading audio
+    // Echo Mix endpoint returns YouTube recommendations without downloading audio & excludes currently playing song
     https.request = createFakeHttpsRequest(searchFixture)
     const echoMixRes = await fetch(`${baseUrl}/youtube/echo-mix?limit=5`, {
       headers: { Authorization: `Bearer ${ownerToken}` },
@@ -693,6 +693,13 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.ok(Array.isArray(echoMixBody.data.tracks))
     assert.ok(echoMixBody.data.tracks.length >= 1)
     assert.equal(echoMixBody.data.tracks[0].sourceType, 'youtube')
+
+    const exclRes = await fetch(`${baseUrl}/youtube/echo-mix?excludeYoutubeId=7wtfhZwyrcc&limit=5`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const exclBody = await exclRes.json()
+    assert.equal(exclRes.status, 200)
+    assert.equal(exclBody.data.tracks.some((t) => t.youtubeId === '7wtfhZwyrcc'), false)
 
     // Mood Mix & Surprise mode also resolve dynamic YouTube recommendations cleanly
     const moodRes = await fetch(`${baseUrl}/youtube/echo-mix?mood=chill&limit=4`, {

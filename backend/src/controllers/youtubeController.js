@@ -67,6 +67,10 @@ export const searchTracks = asyncHandler(async (req, res) => {
 })
 
 export const getEchoMix = asyncHandler(async (req, res) => {
+  const excludeIds = typeof req.query.excludeIds === 'string'
+    ? req.query.excludeIds.split(',').map((s) => s.trim()).filter(Boolean)
+    : []
+
   const result = await getEchoMixForUser({
     userId: req.user._id,
     seedTitle: req.query.seedTitle || '',
@@ -74,6 +78,7 @@ export const getEchoMix = asyncHandler(async (req, res) => {
     mood: req.query.mood || '',
     mode: req.query.mode || '',
     excludeYoutubeId: req.query.excludeYoutubeId || '',
+    excludeIds,
     refresh: req.query.refresh === '1' || req.query.refresh === 'true',
     limit: req.query.limit,
   })

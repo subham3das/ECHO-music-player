@@ -94,21 +94,38 @@ export const useYoutubeStore = create((set, get) => ({
     })
   },
 
-  fetchEchoMix: async ({ refresh = false, limit = 12 } = {}) => {
+  fetchEchoMix: async ({ refresh = false, limit = 12, excludeYoutubeId = '' } = {}) => {
     const state = get()
     if (!refresh && state.echoMix.length > 0 && Date.now() - state.echoMixFetchedAt < ECHO_MIX_CACHE_TTL_MS) {
-      return state.echoMix
+      return excludeYoutubeId
+        ? state.echoMix.filter((t) => t.youtubeId !== excludeYoutubeId)
+        : state.echoMix
     }
     if (inFlightEchoMixFetch && !refresh) return inFlightEchoMixFetch
 
+    const prevIds = refresh
+      ? state.echoMix.map((t) => t.youtubeId).filter(Boolean).slice(0, 18)
+      : []
+
     set({ isEchoMixLoading: true, echoMixError: null })
     const req = youtubeService
-      .getEchoMix({ ...(refresh ? { refresh: '1' } : {}), limit })
+      .getEchoMix({
+        ...(refresh ? { refresh: '1' } : {}),
+        ...(excludeYoutubeId ? { excludeYoutubeId } : {}),
+        ...(prevIds.length > 0 ? { excludeIds: prevIds.join(',') } : {}),
+        limit,
+      })
       .then((data) => {
         const synced = reconcileResultsWithTracks(data?.tracks || [], get().tracks)
+        const seeds =
+          Array.isArray(data?.seeds) && data.seeds.length > 0
+            ? data.seeds
+            : data?.basedOn
+              ? String(data.basedOn).split(' · ').filter(Boolean)
+              : []
         set({
           echoMix: synced,
-          echoMixSeeds: data?.seeds || [],
+          echoMixSeeds: seeds,
           echoMixFetchedAt: Date.now(),
           isEchoMixLoading: false,
           echoMixError: null,

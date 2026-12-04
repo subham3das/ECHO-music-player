@@ -16,6 +16,7 @@ export const EchoMixSection = memo(function EchoMixSection({ onTrackAdded, onAdd
   const fetchEchoMix = useYoutubeStore((state) => state.fetchEchoMix)
 
   const currentTrackId = usePlayerStore((state) => state.currentTrack?.id || state.currentTrack?._id)
+  const currentYoutubeId = usePlayerStore((state) => state.currentTrack?.youtubeId || '')
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const playTrack = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
@@ -24,16 +25,24 @@ export const EchoMixSection = memo(function EchoMixSection({ onTrackAdded, onAdd
   const toast = useToast()
 
   useEffect(() => {
-    fetchEchoMix().catch(() => {})
-  }, [fetchEchoMix])
+    fetchEchoMix({ excludeYoutubeId: currentYoutubeId }).catch(() => {})
+  }, [fetchEchoMix, currentYoutubeId])
+
+  const filteredEchoMix = useMemo(
+    () =>
+      currentYoutubeId
+        ? echoMix.filter((item) => item.youtubeId !== currentYoutubeId)
+        : echoMix,
+    [echoMix, currentYoutubeId],
+  )
 
   const playerTracks = useMemo(
-    () => echoMix.map(toEchoMixPlayerTrack).filter(Boolean),
-    [echoMix],
+    () => filteredEchoMix.map(toEchoMixPlayerTrack).filter(Boolean),
+    [filteredEchoMix],
   )
 
   const handleRefresh = () => {
-    fetchEchoMix({ refresh: true }).catch(() => {
+    fetchEchoMix({ refresh: true, excludeYoutubeId: currentYoutubeId }).catch(() => {
       toast.error('Refresh failed', 'Could not refresh Echo Mix suggestions.')
     })
   }
@@ -109,7 +118,7 @@ export const EchoMixSection = memo(function EchoMixSection({ onTrackAdded, onAdd
         </Card>
       ) : echoMix.length === 0 ? null : (
         <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 echo-no-scrollbar sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
-          {echoMix.slice(0, 8).map((item, idx) => {
+          {filteredEchoMix.slice(0, 8).map((item, idx) => {
             const pTrack = playerTracks[idx]
             const pId = pTrack?.id || pTrack?._id
             return (
