@@ -10,7 +10,6 @@ const LivingCanvas = lazy(() => import('./LivingCanvas'))
 
 export function LivingArtworkStage({
   track,
-  palette,
   isPlaying,
   isBuffering,
   isYoutube,
@@ -22,43 +21,25 @@ export function LivingArtworkStage({
 
   const stageRef = useRef(null)
   const beatScaleRef = useRef(null)
-  const rippleOuterRef = useRef(null)
-  const rippleInnerRef = useRef(null)
 
   const tiltX = useMotionValue(0)
   const tiltY = useMotionValue(0)
   const smoothRotateX = useSpring(tiltX, { stiffness: 180, damping: 24 })
   const smoothRotateY = useSpring(tiltY, { stiffness: 180, damping: 24 })
 
-  // Pause expensive animation loops when minimized or page is hidden
+  // Sync artwork beat scale to real Web Audio FFT onset analysis when active
   useEffect(() => {
     if (!isActive) return undefined
     let rafId = 0
-    const startAt = performance.now()
 
-    const tick = (now) => {
-      if (!document.hidden) {
+    const tick = () => {
+      if (!document.hidden && beatScaleRef.current) {
         const reactive = sampleAudioReactive({
           isUploadedWebAudio,
           isPlaying,
-          elapsedSec: (now - startAt) / 1000,
         })
-        const scale = isPlaying ? 1 + reactive.bass * 0.042 + reactive.beat * 0.015 : 1
-        if (beatScaleRef.current) {
-          beatScaleRef.current.style.transform = `scale(${scale.toFixed(4)})`
-        }
-        if (rippleInnerRef.current) {
-          const s = isPlaying ? 1.03 + reactive.bass * 0.22 : 1.01
-          const op = isPlaying ? 0.16 + reactive.bass * 0.26 : 0.07
-          rippleInnerRef.current.style.transform = `scale(${s.toFixed(3)})`
-          rippleInnerRef.current.style.opacity = op.toFixed(3)
-        }
-        if (rippleOuterRef.current) {
-          const s = isPlaying ? 1.12 + reactive.energy * 0.34 : 1.04
-          const op = isPlaying ? 0.08 + reactive.energy * 0.18 : 0.03
-          rippleOuterRef.current.style.transform = `scale(${s.toFixed(3)})`
-          rippleOuterRef.current.style.opacity = op.toFixed(3)
-        }
+        const scale = isPlaying ? 1 + reactive.beat * 0.075 + reactive.bass * 0.035 : 1
+        beatScaleRef.current.style.transform = `scale(${scale.toFixed(4)})`
       }
       rafId = requestAnimationFrame(tick)
     }
@@ -102,32 +83,12 @@ export function LivingArtworkStage({
         {isActive && (
           <LivingCanvas
             active={isActive && !document.hidden}
-            accentHex={palette?.accentHex}
             isUploadedWebAudio={isUploadedWebAudio}
             isPlaying={isPlaying}
             pointerRef={pointerRef}
           />
         )}
       </Suspense>
-
-      <div
-        ref={rippleOuterRef}
-        aria-hidden="true"
-        style={{
-          borderColor: palette?.accentHex || '#7C3AED',
-          boxShadow: `0 0 65px 14px ${palette?.secondaryRgba || 'rgba(6, 182, 212, 0.16)'}`,
-        }}
-        className="pointer-events-none absolute h-[min(78vw,310px)] w-[min(78vw,310px)] rounded-full border opacity-10 blur-md transition-[border-color] duration-700 sm:h-76 sm:w-76"
-      />
-
-      <div
-        ref={rippleInnerRef}
-        aria-hidden="true"
-        style={{
-          background: `radial-gradient(circle, ${palette?.primaryRgba || 'rgba(124, 58, 237, 0.25)'} 0%, transparent 72%)`,
-        }}
-        className="pointer-events-none absolute h-[min(80vw,316px)] w-[min(80vw,316px)] rounded-full opacity-20 blur-xl transition-[background] duration-700 sm:h-76 sm:w-76"
-      />
 
       <motion.div
         animate={{ y: isPlaying ? [-4, 4, -4] : 0 }}
@@ -147,12 +108,12 @@ export function LivingArtworkStage({
       >
         <div
           ref={beatScaleRef}
-          className="transition-[box-shadow] duration-500 will-change-transform"
+          className="transition-[box-shadow] duration-300 will-change-transform"
         >
           <div
             style={{
               boxShadow: isPlaying
-                ? `0 24px 60px -12px ${palette?.primaryRgba || 'rgba(0,0,0,0.55)'}, 0 12px 32px rgba(0,0,0,0.45)`
+                ? '0 22px 54px rgba(0,0,0,0.58), 0 10px 28px rgba(0,0,0,0.42)'
                 : '0 18px 44px rgba(0,0,0,0.42)',
             }}
             className="relative w-[min(76vw,300px)] aspect-square overflow-hidden rounded-[28px] border border-white/15 bg-echo-surface/80 sm:w-72"

@@ -3,8 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { sampleAudioReactive } from '../../utils/audioReactive.js'
 
-const PARTICLE_COUNT = 42
-const RIPPLE_COUNT = 4
+const PARTICLE_COUNT = 36
 
 class WebGLBoundary extends Component {
   constructor(props) {
@@ -36,56 +35,10 @@ function createSoftDotTexture() {
   return tex
 }
 
-const HALO_VERTEX = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
-
-const HALO_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uIntensity;
-  varying vec2 vUv;
-  void main() {
-    float dist = length(vUv - 0.5) * 2.0;
-    float glow = exp(-dist * dist * 3.1) * uIntensity;
-    gl_FragColor = vec4(uColor, glow);
-  }
-`
-
-const RIPPLE_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uProgress;
-  uniform float uOpacity;
-  varying vec2 vUv;
-  void main() {
-    float dist = length(vUv - 0.5) * 2.0;
-    float radius = mix(0.24, 0.94, uProgress);
-    float delta = dist - radius;
-    float band = exp(-(delta * delta) / 0.0085);
-    float edgeFade = smoothstep(1.0, 0.72, dist);
-    gl_FragColor = vec4(uColor, band * edgeFade * uOpacity);
-  }
-`
-
-function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef }) {
-  const haloMatRef = useRef(null)
-  const rippleMeshRefs = useRef([])
+function LivingScene({ isUploadedWebAudio, isPlaying, pointerRef }) {
   const pointsGeoRef = useRef(null)
   const pointsMatRef = useRef(null)
-  const rippleStateRef = useRef(
-    Array.from({ length: RIPPLE_COUNT }, (_, i) => ({
-      progress: i / RIPPLE_COUNT,
-      strength: 0.14,
-    })),
-  )
-  const nextRippleIdxRef = useRef(0)
-  const prevBeatRef = useRef(0)
-
-  const colorObj = useMemo(() => new THREE.Color(accentHex || '#7C3AED'), [accentHex])
-  const whiteObj = useMemo(() => new THREE.Color('#ffffff'), [])
+  const particleColor = useMemo(() => new THREE.Color('#f4f4f5'), [])
   const dotTexture = useMemo(() => createSoftDotTexture(), [])
 
   const { positions, seeds } = useMemo(() => {
@@ -93,7 +46,7 @@ function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef }) {
     const sd = new Float32Array(PARTICLE_COUNT * 3)
     for (let i = 0; i < PARTICLE_COUNT; i += 1) {
       const angle = (i / PARTICLE_COUNT) * Math.PI * 2 + (i % 5) * 0.4
-      const radius = 1.15 + ((i * 73) % 100) / 48
+      const radius = 1.25 + ((i * 73) % 100) / 48
       pos[i * 3] = Math.cos(angle) * radius
       pos[i * 3 + 1] = Math.sin(angle) * radius * 0.9
       pos[i * 3 + 2] = -1.2 + ((i * 37) % 100) / 80
@@ -110,133 +63,57 @@ function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef }) {
     }
   }, [dotTexture])
 
-  useFrame((state, rawDelta) => {
-    const dt = Math.min(0.05, rawDelta)
+  useFrame((state) => {
     const t = state.clock.elapsedTime
     const reactive = sampleAudioReactive({
       isUploadedWebAudio,
       isPlaying,
-      elapsedSec: t,
     })
-
-    if (haloMatRef.current?.uniforms) {
-      haloMatRef.current.uniforms.uColor.value.lerp(colorObj, 0.08)
-      haloMatRef.current.uniforms.uIntensity.value = isPlaying ? 0.22 + reactive.bass * 0.24 : 0.12
-    }
-
-    if (reactive.beat > 0.72 && prevBeatRef.current <= 0.72) {
-      const idx = nextRippleIdxRef.current % RIPPLE_COUNT
-      nextRippleIdxRef.current += 1
-      rippleStateRef.current[idx].progress = 0.02
-      rippleStateRef.current[idx].strength = Math.min(0.24, 0.14 + reactive.bass * 0.14)
-    }
-    prevBeatRef.current = reactive.beat
-
-    const rippleSpeed = isPlaying ? 0.24 + reactive.energy * 0.22 : 0.06
-    for (let i = 0; i < RIPPLE_COUNT; i += 1) {
-      const r = rippleStateRef.current[i]
-      r.progress += dt * rippleSpeed
-      if (r.progress >= 1) {
-        r.progress -= 1
-        r.strength = isPlaying ? 0.12 + reactive.bass * 0.12 : 0.05
-      }
-      const fade = Math.sin(r.progress * Math.PI) * (1 - r.progress * 0.45)
-      const mat = rippleMeshRefs.current[i]?.material
-      if (mat?.uniforms) {
-        mat.uniforms.uColor.value.lerp(colorObj, 0.08)
-        mat.uniforms.uProgress.value = r.progress
-        mat.uniforms.uOpacity.value = Math.max(0, fade * r.strength)
-      }
-    }
 
     if (pointsGeoRef.current && pointsMatRef.current) {
       const posAttr = pointsGeoRef.current.attributes.position
       const driftBoost = 1 + reactive.bass * 1.4
       for (let i = 0; i < PARTICLE_COUNT; i += 1) {
-        const angle = seeds[i * 3] + t * seeds[i * 3 + 2] * 0.28 * driftBoost
-        const radius = seeds[i * 3 + 1] + Math.sin(t * 0.7 + i) * 0.12 + reactive.bass * 0.18
+        const angle = seeds[i * 3] + t * seeds[i * 3 + 2] * 0.24 * driftBoost
+        const radius = seeds[i * 3 + 1] + Math.sin(t * 0.7 + i) * 0.1 + reactive.bass * 0.16
         posAttr.array[i * 3] = Math.cos(angle) * radius
         posAttr.array[i * 3 + 1] = Math.sin(angle) * radius + Math.sin(t * 0.5 + i) * 0.08
       }
       posAttr.needsUpdate = true
-      pointsMatRef.current.color.lerp(colorObj, 0.06).lerp(whiteObj, 0.35)
-      pointsMatRef.current.opacity = isPlaying ? 0.36 + reactive.energy * 0.25 : 0.18
+      pointsMatRef.current.color.copy(particleColor)
+      pointsMatRef.current.opacity = isPlaying ? 0.28 + reactive.energy * 0.24 : 0.14
     }
 
     const px = pointerRef?.current?.x || 0
     const py = pointerRef?.current?.y || 0
-    const targetX = -px * 0.25 + Math.sin(t * 0.35) * 0.07
-    const targetY = py * 0.2 + Math.cos(t * 0.28) * 0.05
+    const targetX = -px * 0.22 + Math.sin(t * 0.35) * 0.06
+    const targetY = py * 0.18 + Math.cos(t * 0.28) * 0.04
     state.camera.position.x = THREE.MathUtils.lerp(state.camera.position.x, targetX, 0.06)
     state.camera.position.y = THREE.MathUtils.lerp(state.camera.position.y, targetY, 0.06)
     state.camera.lookAt(0, 0, 0)
   })
 
   return (
-    <>
-      <mesh position={[0, 0.12, -1.6]} scale={[5.6, 5.6, 1]}>
-        <planeGeometry args={[1, 1]} />
-        <shaderMaterial
-          ref={haloMatRef}
-          vertexShader={HALO_VERTEX}
-          fragmentShader={HALO_FRAGMENT}
-          uniforms={{
-            uColor: { value: new THREE.Color('#7C3AED') },
-            uIntensity: { value: 0.24 },
-          }}
-          transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </mesh>
-
-      {Array.from({ length: RIPPLE_COUNT }, (_, idx) => (
-        <mesh
-          key={idx}
-          ref={(el) => {
-            rippleMeshRefs.current[idx] = el
-          }}
-          position={[0, 0.15, -1.1 - idx * 0.04]}
-          scale={[4.4, 4.4, 1]}
-        >
-          <planeGeometry args={[1, 1]} />
-          <shaderMaterial
-            vertexShader={HALO_VERTEX}
-            fragmentShader={RIPPLE_FRAGMENT}
-            uniforms={{
-              uColor: { value: new THREE.Color('#7C3AED') },
-              uProgress: { value: 0 },
-              uOpacity: { value: 0 },
-            }}
-            transparent
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-          />
-        </mesh>
-      ))}
-
-      <points>
-        <bufferGeometry ref={pointsGeoRef}>
-          <bufferAttribute attach="attributes-position" count={PARTICLE_COUNT} array={positions} itemSize={3} />
-        </bufferGeometry>
-        <pointsMaterial
-          ref={pointsMatRef}
-          map={dotTexture}
-          size={0.14}
-          sizeAttenuation
-          transparent
-          opacity={0.42}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
-    </>
+    <points>
+      <bufferGeometry ref={pointsGeoRef}>
+        <bufferAttribute attach="attributes-position" count={PARTICLE_COUNT} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial
+        ref={pointsMatRef}
+        map={dotTexture}
+        size={0.12}
+        sizeAttenuation
+        transparent
+        opacity={0.28}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
   )
 }
 
 export default function LivingCanvas({
   active = true,
-  accentHex = '#7C3AED',
   isUploadedWebAudio = false,
   isPlaying = false,
   pointerRef,
@@ -252,7 +129,6 @@ export default function LivingCanvas({
           gl={{ alpha: true, antialias: false, powerPreference: 'low-power' }}
         >
           <LivingScene
-            accentHex={accentHex}
             isUploadedWebAudio={isUploadedWebAudio}
             isPlaying={isPlaying}
             pointerRef={pointerRef}

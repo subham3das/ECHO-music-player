@@ -1,16 +1,33 @@
-// Singleton Web Audio API analyser with breathing fallback for YouTube / native Android audio.
+// Singleton Web Audio API analyser with strict real-beat onset detection (never fake random beats).
 let audioCtx = null
 let analyser = null
 let freqData = null
+let prevFreqData = null
 const connectedElements = new WeakSet()
+let unlockAttached = false
 
 const state = {
   bass: 0,
   energy: 0,
   beat: 0,
-  avgBass: 0.15,
+  avgBass: 0.12,
+  avgFlux: 0.02,
   lastBeatAt: 0,
   hasSignal: false,
+}
+
+export function resumeAudioContext() {
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {})
+  }
+}
+
+function attachGestureUnlock() {
+  if (unlockAttached || typeof window === 'undefined') return
+  unlockAttached = true
+  const unlock = () => resumeAudioContext()
+  window.addEventListener('pointerdown', unlock, { passive: true })
+  window.addEventListener('keydown', unlock, { passive: true })
 }
 
 export function connectAudioAnalyser(audioEl) {
@@ -24,74 +41,97 @@ export function connectAudioAnalyser(audioEl) {
     }
     if (!analyser) {
       analyser = audioCtx.createAnalyser()
-      analyser.fftSize = 128
-      analyser.smoothingTimeConstant = 0.82
+      analyser.fftSize = 512
+      analyser.smoothingTimeConstant = 0.25
       freqData = new Uint8Array(analyser.frequencyBinCount)
+      prevFreqData = new Uint8Array(analyser.frequencyBinCount)
     }
     const source = audioCtx.createMediaElementSource(audioEl)
     source.connect(analyser)
     analyser.connect(audioCtx.destination)
     connectedElements.add(audioEl)
+    attachGestureUnlock()
   } catch {
-    // ponytail: CORS or multi-source edge case falls back cleanly to breathing envelope
-  }
-}
-
-export function resumeAudioContext() {
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {})
+    // ponytail: unsupported CORS or browser edge case stays cleanly non-reactive instead of faking beats
   }
 }
 
 /**
- * Samples smoothed { bass, energy, beat } in [0..1] without triggering React re-renders.
+ * Pure onset/energy analysis on FFT bins in [0..255].
  */
-export function sampleAudioReactive({ isUploadedWebAudio, isPlaying, elapsedSec }) {
+export function analyzeSpectrumFrame(bins, prevBins, tracker, nowMs) {
+  const len = bins.length
+  const kickWeight = bins[0] * 0.75 + (bins[1] || 0) * 1.25 + (bins[2] || 0) * 1.0
+  const rawBass = kickWeight / (3 * 255)
+
+  let fluxSum = 0
+  const beatBins = Math.min(18, len)
+  for (let i = 0; i < beatBins; i += 1) {
+    const diff = bins[i] - (prevBins[i] || 0)
+    if (diff > 0) fluxSum += diff
+    prevBins[i] = bins[i]
+  }
+  const flux = fluxSum / (beatBins * 255)
+
+  let energySum = 0
+  const energyBins = Math.min(48, len)
+  for (let i = 0; i < energyBins; i += 1) energySum += bins[i]
+  const rawEnergy = energySum / (energyBins * 255)
+
+  let triggeredBeat = 0
+  if (rawEnergy > 0.002) {
+    tracker.hasSignal = true
+    const bassDelta = rawBass - tracker.avgBass
+    tracker.avgBass = tracker.avgBass * 0.88 + rawBass * 0.12
+    tracker.avgFlux = tracker.avgFlux * 0.86 + flux * 0.14
+
+    const kickHit = bassDelta > Math.max(0.02, tracker.avgBass * 0.18) && rawBass > 0.1
+    const fluxHit = flux > Math.max(0.03, tracker.avgFlux * 1.45)
+
+    if ((kickHit || fluxHit) && nowMs - tracker.lastBeatAt > 115) {
+      tracker.lastBeatAt = nowMs
+      const strength = Math.max(
+        kickHit ? Math.min(1, bassDelta * 6 + rawBass * 0.65) : 0,
+        fluxHit ? Math.min(1, flux * 8) : 0,
+      )
+      triggeredBeat = Math.max(0.55, strength)
+    }
+  } else {
+    tracker.hasSignal = false
+  }
+
+  return { rawBass, rawEnergy, triggeredBeat }
+}
+
+/**
+ * Samples real { bass, energy, beat } in [0..1] from Web Audio without triggering React re-renders.
+ * Never fabricates random beats when no real audio stream is analysable.
+ */
+export function sampleAudioReactive({ isUploadedWebAudio, isPlaying }) {
   const now = performance.now()
   let targetBass = 0
   let targetEnergy = 0
   let triggeredBeat = 0
 
-  if (isPlaying && isUploadedWebAudio && analyser && freqData) {
+  if (isPlaying && isUploadedWebAudio && analyser && freqData && prevFreqData) {
     analyser.getByteFrequencyData(freqData)
-    let bassSum = 0
-    const bassBins = 6
-    for (let i = 0; i < bassBins; i += 1) bassSum += freqData[i]
-    const rawBass = bassSum / (bassBins * 255)
-
-    let energySum = 0
-    const energyBins = Math.min(32, freqData.length)
-    for (let i = 0; i < energyBins; i += 1) energySum += freqData[i]
-    const rawEnergy = energySum / (energyBins * 255)
-
-    if (rawEnergy > 0.008) {
-      state.hasSignal = true
-      targetBass = rawBass
-      targetEnergy = rawEnergy
-      state.avgBass = state.avgBass * 0.94 + rawBass * 0.06
-      if (rawBass > state.avgBass * 1.28 && rawBass > 0.22 && now - state.lastBeatAt > 260) {
-        state.lastBeatAt = now
-        triggeredBeat = 1
-      }
-    }
+    const frame = analyzeSpectrumFrame(freqData, prevFreqData, state, now)
+    targetBass = frame.rawBass
+    targetEnergy = frame.rawEnergy
+    triggeredBeat = frame.triggeredBeat
+  } else {
+    state.hasSignal = false
   }
 
-  // Subtle breathing modulation for YouTube / native Android / idle fallback while playing
-  if (isPlaying && (!isUploadedWebAudio || !state.hasSignal || targetEnergy <= 0.008)) {
-    const waveA = 0.5 + 0.5 * Math.sin(elapsedSec * 1.85)
-    const waveB = 0.5 + 0.5 * Math.sin(elapsedSec * 0.9 + 1.1)
-    targetBass = 0.14 + 0.16 * waveA
-    targetEnergy = 0.12 + 0.14 * waveB
-    if (now - state.lastBeatAt > 1950) {
-      state.lastBeatAt = now
-      triggeredBeat = 0.55
-    }
-  }
+  const bassSmoothing = targetBass > state.bass ? 0.55 : 0.22
+  const energySmoothing = targetEnergy > state.energy ? 0.45 : 0.18
+  state.bass += (targetBass - state.bass) * bassSmoothing
+  state.energy += (targetEnergy - state.energy) * energySmoothing
+  state.beat = Math.max(triggeredBeat, state.beat * 0.82)
 
-  const smoothing = isPlaying ? 0.18 : 0.08
-  state.bass += (targetBass - state.bass) * smoothing
-  state.energy += (targetEnergy - state.energy) * smoothing
-  state.beat = Math.max(triggeredBeat, state.beat * 0.88)
+  if (state.bass < 0.001) state.bass = 0
+  if (state.energy < 0.001) state.energy = 0
+  if (state.beat < 0.001) state.beat = 0
 
   return state
 }

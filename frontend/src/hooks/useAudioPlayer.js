@@ -274,6 +274,7 @@ export function useAudioPlayer() {
           audio.load()
 
           if (usePlayerStore.getState().isPlaying) {
+            resumeAudioContext()
             audio.play().catch(() => {
               usePlayerStore.getState().setPlaybackStatus({
                 isPlaying: false,

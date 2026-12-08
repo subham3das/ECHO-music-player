@@ -4,7 +4,7 @@ import { MOBILE_PRIMARY_NAV_ITEMS } from '../src/constants/routes.js'
 import { useSleepTimerStore, computeFadeMultiplier, formatSleepCountdown } from '../src/store/sleepTimerStore.js'
 import { MOOD_MIX_CARDS } from '../src/constants/moods.js'
 import { buildSeededPalette } from '../src/utils/artworkPalette.js'
-import { sampleAudioReactive } from '../src/utils/audioReactive.js'
+import { analyzeSpectrumFrame, sampleAudioReactive } from '../src/utils/audioReactive.js'
 import { isMongoObjectId } from '../src/utils/mongoId.js'
 import {
   filterTracks,
@@ -99,8 +99,19 @@ describe('Echo v2 Features Unit Suite', () => {
     assert.deepEqual(paletteA, paletteB)
     assert.ok(paletteA.accentHex.startsWith('#'))
 
-    const breathing = sampleAudioReactive({ isUploadedWebAudio: false, isPlaying: true, elapsedSec: 1.2 })
-    assert.ok(breathing.bass >= 0 && breathing.bass <= 1)
-    assert.ok(breathing.energy >= 0 && breathing.energy <= 1)
+    const nonWebAudio = sampleAudioReactive({ isUploadedWebAudio: false, isPlaying: true })
+    assert.equal(nonWebAudio.bass, 0)
+    assert.equal(nonWebAudio.energy, 0)
+    assert.equal(nonWebAudio.beat, 0)
+
+    const tracker = { avgBass: 0.08, avgFlux: 0.01, lastBeatAt: 0, hasSignal: false }
+    const prevBins = new Uint8Array(64)
+    const kickBins = new Uint8Array(64)
+    kickBins[0] = 210
+    kickBins[1] = 240
+    kickBins[2] = 195
+    const hit = analyzeSpectrumFrame(kickBins, prevBins, tracker, 1000)
+    assert.ok(hit.triggeredBeat >= 0.55)
+    assert.equal(tracker.hasSignal, true)
   })
 })
