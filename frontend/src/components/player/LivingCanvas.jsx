@@ -87,7 +87,7 @@ const RIPPLE_FRAGMENT = `
   }
 `
 
-function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef, transitionDim }) {
+function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef, trackKey }) {
   const glowMatRef = useRef(null)
   const raysMatRef = useRef(null)
   const rippleMeshRefs = useRef([])
@@ -126,6 +126,10 @@ function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef, tra
   }, [])
 
   useEffect(() => {
+    dimFactorRef.current = 0.15
+  }, [trackKey])
+
+  useEffect(() => {
     return () => {
       dotTexture.dispose()
     }
@@ -136,8 +140,7 @@ function LivingScene({ accentHex, isUploadedWebAudio, isPlaying, pointerRef, tra
     const t = state.clock.elapsedTime
     const reactive = sampleAudioReactive({ isUploadedWebAudio, isPlaying })
 
-    const targetDim = transitionDim ? 0.15 : 1
-    dimFactorRef.current += (targetDim - dimFactorRef.current) * 0.12
+    dimFactorRef.current += (1 - dimFactorRef.current) * 0.08
     const dim = dimFactorRef.current
 
     blendedColor.lerp(targetColor, 0.05)
@@ -301,7 +304,7 @@ export default function LivingCanvas({
   isUploadedWebAudio = false,
   isPlaying = false,
   pointerRef,
-  transitionDim = false,
+  trackKey = 'idle',
 }) {
   return (
     <WebGLBoundary>
@@ -318,7 +321,7 @@ export default function LivingCanvas({
             isUploadedWebAudio={isUploadedWebAudio}
             isPlaying={isPlaying}
             pointerRef={pointerRef}
-            transitionDim={transitionDim}
+            trackKey={trackKey}
           />
         </Canvas>
       </div>

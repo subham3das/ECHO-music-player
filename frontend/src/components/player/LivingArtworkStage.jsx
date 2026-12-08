@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'framer-motion'
 import { Loader2, Music2 } from 'lucide-react'
 import { sampleAudioReactive } from '../../utils/audioReactive.js'
@@ -25,19 +25,11 @@ export function LivingArtworkStage({
   const beatScaleRef = useRef(null)
   const glowCardRef = useRef(null)
   const gyroBaseRef = useRef(null)
-  const [transitionDim, setTransitionDim] = useState(false)
 
   const tiltX = useMotionValue(0)
   const tiltY = useMotionValue(0)
   const smoothRotateX = useSpring(tiltX, { stiffness: 180, damping: 24 })
   const smoothRotateY = useSpring(tiltY, { stiffness: 180, damping: 24 })
-
-  // Subtle glow crossfade pulse when switching tracks
-  useEffect(() => {
-    setTransitionDim(true)
-    const id = setTimeout(() => setTransitionDim(false), 260)
-    return () => clearTimeout(id)
-  }, [trackKey])
 
   // Android / mobile gyroscope tilt (cleanly clamped to ±6°, falls back to cursor on desktop)
   useEffect(() => {
@@ -140,7 +132,7 @@ export function LivingArtworkStage({
             isUploadedWebAudio={isUploadedWebAudio}
             isPlaying={isPlaying}
             pointerRef={pointerRef}
-            transitionDim={transitionDim}
+            trackKey={trackKey}
           />
         )}
       </Suspense>

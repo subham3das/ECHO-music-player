@@ -117,7 +117,7 @@ export function ExpandedPlayer() {
   const [sleepModalOpen, setSleepModalOpen] = useState(false)
   const [playlistTrack, setPlaylistTrack] = useState(null)
   const [savingToEcho, setSavingToEcho] = useState(false)
-  const [showLyrics, setShowLyrics] = useState(false)
+  const [lyricsTrackId, setLyricsTrackId] = useState(null)
   const [dragOffsetY, setDragOffsetY] = useState(0)
 
   const containerRef = useRef(null)
@@ -134,6 +134,7 @@ export function ExpandedPlayer() {
 
   const RepeatIcon = repeatMode === 'one' ? Repeat1 : Repeat
   const trackId = currentTrack?.id || currentTrack?._id
+  const showLyrics = Boolean(trackId && lyricsTrackId === trackId)
   const uploaderId = currentTrack?.uploadedBy?._id || currentTrack?.uploadedBy?.id
   const isYoutube = currentTrack?.type === 'youtube'
   const isUnsavedMixTrack = Boolean(
@@ -179,10 +180,6 @@ export function ExpandedPlayer() {
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [menuOpen])
-
-  useEffect(() => {
-    setShowLyrics(false)
-  }, [trackId])
 
   useEffect(() => {
     if (!isExpanded || !currentTrack) return undefined
@@ -365,7 +362,9 @@ export function ExpandedPlayer() {
 
               <div ref={menuRef} className="relative flex items-center justify-end gap-1.5">
                 <MotionPlayerButton
-                  onClick={() => setShowLyrics((prev) => !prev)}
+                  onClick={() =>
+                    setLyricsTrackId((prev) => (prev === trackId ? null : trackId || null))
+                  }
                   ariaLabel={showLyrics ? 'Show album artwork' : 'Show lyrics slot'}
                   title="Lyrics"
                   className={cn(
