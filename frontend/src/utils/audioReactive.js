@@ -9,7 +9,8 @@ const state = {
   bass: 0,
   energy: 0,
   beat: 0,
-  avgBass: 0.16,
+  avgBass: 0.08,
+  prevBass: 0,
   lastBeatAt: 0,
   hasSignal: false,
 }
@@ -40,7 +41,7 @@ export function connectAudioAnalyser(audioEl) {
     if (!analyser) {
       analyser = audioCtx.createAnalyser()
       analyser.fftSize = 512
-      analyser.smoothingTimeConstant = 0.42
+      analyser.smoothingTimeConstant = 0.22
       freqData = new Uint8Array(analyser.frequencyBinCount)
     }
     const source = audioCtx.createMediaElementSource(audioEl)
@@ -55,12 +56,16 @@ export function connectAudioAnalyser(audioEl) {
 
 /**
  * Pure sub-bass onset/energy analysis on FFT bins in [0..255].
- * Reacts strictly to deep bass kicks (~0-160 Hz), ignoring vocals/hi-hats.
+ * Reacts strictly to rising bass kick transients (~0-260 Hz), ignoring vocals/hi-hats.
  */
 export function analyzeSpectrumFrame(bins, tracker, nowMs) {
   const len = bins.length
-  const subWeight = (bins[0] || 0) * 1.15 + (bins[1] || 0) * 1.35 + (bins[2] || 0) * 0.5
-  const rawBass = subWeight / (3 * 255)
+  const kickWeight =
+    (bins[0] || 0) * 0.95 +
+    (bins[1] || 0) * 1.35 +
+    (bins[2] || 0) * 1.15 +
+    (bins[3] || 0) * 0.55
+  const rawBass = kickWeight / (4 * 255)
 
   let energySum = 0
   const energyBins = Math.min(32, len)
@@ -70,19 +75,26 @@ export function analyzeSpectrumFrame(bins, tracker, nowMs) {
   let triggeredBeat = 0
   if (rawEnergy > 0.002) {
     tracker.hasSignal = true
-    const bassDelta = rawBass - tracker.avgBass
-    tracker.avgBass = tracker.avgBass * 0.92 + rawBass * 0.08
+    const prevBass = tracker.prevBass ?? 0
+    const bassRise = rawBass - prevBass
+    const aboveAvg = rawBass - tracker.avgBass
+    tracker.avgBass = tracker.avgBass * 0.93 + rawBass * 0.07
+    tracker.prevBass = rawBass
 
-    const heavyBassHit =
-      bassDelta > Math.max(0.038, tracker.avgBass * 0.28) &&
-      rawBass > 0.24
+    const isBassPeak =
+      rawBass > 0.045 &&
+      rawBass > tracker.avgBass * 1.16 &&
+      aboveAvg > 0.015 &&
+      bassRise >= -0.004
 
-    if (heavyBassHit && nowMs - tracker.lastBeatAt > 210) {
+    if (isBassPeak && nowMs - tracker.lastBeatAt > 180) {
       tracker.lastBeatAt = nowMs
-      triggeredBeat = Math.max(0.5, Math.min(1, bassDelta * 5.2 + rawBass * 0.4))
+      const punch = Math.min(1, Math.max(0.65, aboveAvg * 10 + bassRise * 6))
+      triggeredBeat = punch
     }
   } else {
     tracker.hasSignal = false
+    tracker.prevBass = 0
   }
 
   return { rawBass, rawEnergy, triggeredBeat }
@@ -108,11 +120,11 @@ export function sampleAudioReactive({ isUploadedWebAudio, isPlaying }) {
     state.hasSignal = false
   }
 
-  const bassSmoothing = targetBass > state.bass ? 0.42 : 0.16
-  const energySmoothing = targetEnergy > state.energy ? 0.35 : 0.15
+  const bassSmoothing = targetBass > state.bass ? 0.52 : 0.2
+  const energySmoothing = targetEnergy > state.energy ? 0.4 : 0.16
   state.bass += (targetBass - state.bass) * bassSmoothing
   state.energy += (targetEnergy - state.energy) * energySmoothing
-  state.beat = Math.max(triggeredBeat, state.beat * 0.84)
+  state.beat = Math.max(triggeredBeat, state.beat * 0.85)
 
   if (state.bass < 0.001) state.bass = 0
   if (state.energy < 0.001) state.energy = 0

@@ -104,18 +104,19 @@ describe('Echo v2 Features Unit Suite', () => {
     assert.equal(nonWebAudio.energy, 0)
     assert.equal(nonWebAudio.beat, 0)
 
-    const tracker = { avgBass: 0.12, lastBeatAt: 0, hasSignal: false }
+    const tracker = { avgBass: 0.08, prevBass: 0.06, lastBeatAt: 0, hasSignal: false }
     const vocalHiHatBins = new Uint8Array(64)
     vocalHiHatBins.fill(200, 6, 28)
     const noBeat = analyzeSpectrumFrame(vocalHiHatBins, tracker, 500)
     assert.equal(noBeat.triggeredBeat, 0)
 
     const kickBins = new Uint8Array(64)
-    kickBins[0] = 220
-    kickBins[1] = 245
-    kickBins[2] = 180
+    kickBins[0] = 140
+    kickBins[1] = 165
+    kickBins[2] = 135
+    kickBins[3] = 90
     const hit = analyzeSpectrumFrame(kickBins, tracker, 1000)
-    assert.ok(hit.triggeredBeat >= 0.5)
+    assert.ok(hit.triggeredBeat >= 0.65)
     assert.equal(tracker.hasSignal, true)
   })
 })
