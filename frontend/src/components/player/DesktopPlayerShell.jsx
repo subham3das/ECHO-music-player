@@ -308,7 +308,10 @@ export function DesktopPlayerShell() {
             role="dialog"
             aria-modal="true"
             aria-label="Echo desktop music player"
-            className="fixed inset-0 z-[55] flex flex-col justify-between overflow-hidden bg-[#09090d] text-white"
+            className={cn(
+              'fixed inset-0 z-[55] flex flex-col justify-between overflow-hidden text-white',
+              isYoutube ? 'bg-transparent' : 'bg-[#09090d]',
+            )}
           >
             {/* Dynamic Blurred Fullscreen Gradient Backdrop */}
             <motion.div
@@ -366,7 +369,7 @@ export function DesktopPlayerShell() {
                 className={cn(
                   'absolute inset-0',
                   isYoutube
-                    ? 'bg-gradient-to-b from-black/45 via-black/35 to-black/75'
+                    ? 'bg-gradient-to-b from-black/25 via-black/15 to-black/60'
                     : 'bg-gradient-to-b from-black/45 via-black/35 to-black/80',
                 )}
               />
