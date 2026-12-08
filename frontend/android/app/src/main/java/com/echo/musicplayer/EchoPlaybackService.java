@@ -63,6 +63,15 @@ public class EchoPlaybackService extends Service {
     private static volatile ServiceEventListener eventListener;
     private static volatile EchoPlaybackService activeInstance;
     private static volatile Bitmap cachedArtworkBitmap;
+    private static final Handler STATIC_MAIN_HANDLER = new Handler(Looper.getMainLooper());
+
+    private static void runOnMainThread(Runnable task) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run();
+        } else {
+            STATIC_MAIN_HANDLER.post(task);
+        }
+    }
 
     public static void setEventListener(ServiceEventListener listener) {
         eventListener = listener;
@@ -166,7 +175,8 @@ public class EchoPlaybackService extends Service {
         String repeatMode,
         Boolean autoplay
     ) {
-        if (activeInstance == null) return;
+        EchoPlaybackService instance = activeInstance;
+        if (instance == null || instance.isStopping) return;
         Intent intent = new Intent(context, EchoPlaybackService.class);
         intent.setAction(ACTION_SET_PLAYBACK);
         if (isPlaying != null) intent.putExtra("isPlaying", isPlaying);
@@ -174,7 +184,11 @@ public class EchoPlaybackService extends Service {
         if (volume != null) intent.putExtra("volume", clampVolume(volume));
         if (repeatMode != null) intent.putExtra("repeatMode", repeatMode);
         if (autoplay != null) intent.putExtra("autoplay", autoplay);
-        activeInstance.handleControlIntent(intent);
+        runOnMainThread(() -> {
+            if (!instance.isStopping && activeInstance == instance) {
+                instance.handleControlIntent(intent);
+            }
+        });
     }
 
     public static void dispatchSyncQueue(
@@ -184,21 +198,25 @@ public class EchoPlaybackService extends Service {
         String repeatMode,
         boolean autoplay
     ) {
+        EchoPlaybackService instance = activeInstance;
+        if (instance == null || instance.isStopping) return;
         Intent intent = new Intent(context, EchoPlaybackService.class);
         intent.setAction(ACTION_SYNC_QUEUE);
         intent.putExtra("queueJson", nonNull(queueJson, "[]"));
         intent.putExtra("authToken", nonNull(authToken, ""));
         intent.putExtra("repeatMode", nonNull(repeatMode, "off"));
         intent.putExtra("autoplay", autoplay);
-        if (activeInstance != null) {
-            activeInstance.applyQueueIntent(intent);
-        }
+        runOnMainThread(() -> {
+            if (!instance.isStopping && activeInstance == instance) {
+                instance.applyQueueIntent(intent);
+            }
+        });
     }
 
     public static void dispatchStop(Context context) {
         EchoPlaybackService instance = activeInstance;
         if (instance != null) {
-            instance.stopPlaybackService();
+            runOnMainThread(instance::stopPlaybackService);
             return;
         }
         context.stopService(new Intent(context, EchoPlaybackService.class));
@@ -212,8 +230,17 @@ public class EchoPlaybackService extends Service {
     }
 
     private static void deliverServiceIntent(Context context, Intent intent) {
-        if (activeInstance != null) {
-            activeInstance.routeIntent(intent);
+        EchoPlaybackService instance = activeInstance;
+        if (instance != null && !instance.isStopping) {
+            runOnMainThread(() -> {
+                if (!instance.isStopping && activeInstance == instance) {
+                    instance.routeIntent(intent);
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent);
+                } else {
+                    context.startService(intent);
+                }
+            });
             return;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -252,6 +279,7 @@ public class EchoPlaybackService extends Service {
     private boolean isMediaPrepared = false;
     private boolean isBuffering = false;
     private boolean currentIsPlaying = false;
+    private volatile boolean isStopping = false;
     private float masterVolume = 0.85f;
     private float focusScale = 1.0f;
     private String repeatMode = "off";
@@ -327,6 +355,7 @@ public class EchoPlaybackService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        isStopping = false;
         activeInstance = this;
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         createNotificationChannel();
@@ -336,6 +365,8 @@ public class EchoPlaybackService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        isStopping = false;
+        activeInstance = this;
         if (intent != null) {
             MediaButtonReceiver.handleIntent(mediaSession, intent);
             routeIntent(intent);
@@ -361,7 +392,10 @@ public class EchoPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
-        activeInstance = null;
+        isStopping = true;
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         mainHandler.removeCallbacks(progressTicker);
         mainHandler.removeCallbacks(headsetClickRunnable);
         unregisterNoisyReceiver();
@@ -1151,6 +1185,10 @@ public class EchoPlaybackService extends Service {
     }
 
     private void stopPlaybackService() {
+        isStopping = true;
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         currentIsPlaying = false;
         currentTrackId = "";
         loadedStreamUrl = "";

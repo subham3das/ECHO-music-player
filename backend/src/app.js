@@ -13,7 +13,28 @@ export function createApp() {
 
   app.disable('x-powered-by')
   app.use(securityHeaders)
-  app.use(cors(corsOptions))
+
+  const mediaCors = cors({ origin: '*', methods: ['GET', 'HEAD', 'OPTIONS'] })
+  app.use('/api/songs/:id/stream', mediaCors)
+  app.use('/api/songs/covers', mediaCors)
+  app.use('/uploads/covers', mediaCors)
+
+  app.use((req, res, next) => {
+    if (
+      req.method === 'GET' ||
+      req.method === 'HEAD' ||
+      req.method === 'OPTIONS'
+    ) {
+      if (
+        /^\/api\/songs\/[^/]+\/stream$/.test(req.path) ||
+        req.path.startsWith('/api/songs/covers/') ||
+        req.path.startsWith('/uploads/covers/')
+      ) {
+        return next()
+      }
+    }
+    return cors(corsOptions)(req, res, next)
+  })
   app.use(apiRateLimiter)
   app.use(cookieParser())
   app.use(express.json({ limit: '1mb' }))

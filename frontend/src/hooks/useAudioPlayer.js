@@ -18,6 +18,7 @@ export function useAudioPlayer() {
   const fetchAbortRef = useRef(null)
   const nativeReportedPlayingRef = useRef(null)
   const nativeTrackIdRef = useRef(null)
+  const corsDisabledRef = useRef(false)
 
   const revokeObjectUrl = () => {
     if (objectUrlRef.current) {
@@ -41,31 +42,27 @@ export function useAudioPlayer() {
   useEffect(() => {
     if (isNativeAndroid()) return undefined
 
-    const audio = new Audio()
-    audio.crossOrigin = 'anonymous'
-    audio.preload = 'metadata'
-    audioRef.current = audio
-    connectAudioAnalyser(audio)
+    let activeAudio = null
 
     const handleLoadedMetadata = () => {
-      if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
-      const duration = Number.isFinite(audio.duration) ? audio.duration : 0
+      if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
+      const duration = Number.isFinite(activeAudio.duration) ? activeAudio.duration : 0
       usePlayerStore.getState().setProgress({ duration })
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: false })
     }
 
     const handleTimeUpdate = () => {
-      if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
-      usePlayerStore.getState().setProgress({ currentTime: audio.currentTime || 0 })
+      if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
+      usePlayerStore.getState().setProgress({ currentTime: activeAudio.currentTime || 0 })
     }
 
     const handleWaiting = () => {
-      if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
+      if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: true })
     }
 
     const handleCanPlay = () => {
-      if (usePlayerStore.getState().currentTrack?.type !== 'audio') return
+      if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: false, error: null })
     }
 
@@ -76,16 +73,75 @@ export function useAudioPlayer() {
         handleTrackPlaybackEnded(state.currentTrack).catch(() => {})
         return
       }
-      if (state.repeatMode === 'one') {
-        audio.currentTime = 0
-        audio.play().catch(() => {})
+      if (state.repeatMode === 'one' && activeAudio) {
+        activeAudio.currentTime = 0
+        activeAudio.play().catch(() => {})
         return
       }
       handleTrackPlaybackEnded(state.currentTrack).catch(() => {})
     }
 
-    const handleError = () => {
-      if (!audio.src || usePlayerStore.getState().currentTrack?.type !== 'audio') return
+    const detachListeners = (el) => {
+      if (!el) return
+      el.removeEventListener('loadedmetadata', handleLoadedMetadata)
+      el.removeEventListener('timeupdate', handleTimeUpdate)
+      el.removeEventListener('waiting', handleWaiting)
+      el.removeEventListener('canplay', handleCanPlay)
+      el.removeEventListener('playing', handleCanPlay)
+      el.removeEventListener('ended', handleEnded)
+      el.removeEventListener('error', handleError)
+    }
+
+    const attachAudioElement = (useCors) => {
+      const el = new Audio()
+      if (useCors) {
+        el.crossOrigin = 'anonymous'
+      }
+      el.preload = 'metadata'
+      const storeState = usePlayerStore.getState()
+      el.volume = (storeState.isMuted ? 0 : storeState.volume) * useSleepTimerStore.getState().fadeMultiplier
+      el.addEventListener('loadedmetadata', handleLoadedMetadata)
+      el.addEventListener('timeupdate', handleTimeUpdate)
+      el.addEventListener('waiting', handleWaiting)
+      el.addEventListener('canplay', handleCanPlay)
+      el.addEventListener('playing', handleCanPlay)
+      el.addEventListener('ended', handleEnded)
+      el.addEventListener('error', handleError)
+      if (useCors) {
+        connectAudioAnalyser(el)
+      }
+      activeAudio = el
+      audioRef.current = el
+      return el
+    }
+
+    function handleError() {
+      if (!activeAudio || !activeAudio.src || usePlayerStore.getState().currentTrack?.type !== 'audio') {
+        return
+      }
+      const failedSrc = activeAudio.src
+      // Fallback transparently to standard <audio> if CORS blocks Web Audio crossOrigin mode
+      if (activeAudio.crossOrigin && !corsDisabledRef.current) {
+        corsDisabledRef.current = true
+        detachListeners(activeAudio)
+        activeAudio.pause()
+        activeAudio.removeAttribute('src')
+        activeAudio.load()
+        const plainAudio = attachAudioElement(false)
+        plainAudio.src = failedSrc
+        plainAudio.load()
+        if (usePlayerStore.getState().isPlaying) {
+          plainAudio.play().catch(() => {
+            usePlayerStore.getState().setPlaybackStatus({
+              isPlaying: false,
+              isBuffering: false,
+            })
+          })
+        }
+        return
+      }
+
+      loadedTrackIdRef.current = null
       usePlayerStore.getState().setPlaybackStatus({
         isBuffering: false,
         isPlaying: false,
@@ -93,29 +149,20 @@ export function useAudioPlayer() {
       })
     }
 
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata)
-    audio.addEventListener('timeupdate', handleTimeUpdate)
-    audio.addEventListener('waiting', handleWaiting)
-    audio.addEventListener('canplay', handleCanPlay)
-    audio.addEventListener('playing', handleCanPlay)
-    audio.addEventListener('ended', handleEnded)
-    audio.addEventListener('error', handleError)
+    attachAudioElement(!corsDisabledRef.current)
 
     return () => {
       fetchAbortRef.current?.abort()
       fetchAbortRef.current = null
-      audio.pause()
-      audio.removeAttribute('src')
-      audio.load()
+      if (activeAudio) {
+        activeAudio.pause()
+        activeAudio.removeAttribute('src')
+        activeAudio.load()
+        detachListeners(activeAudio)
+      }
       revokeObjectUrl()
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata)
-      audio.removeEventListener('timeupdate', handleTimeUpdate)
-      audio.removeEventListener('waiting', handleWaiting)
-      audio.removeEventListener('canplay', handleCanPlay)
-      audio.removeEventListener('playing', handleCanPlay)
-      audio.removeEventListener('ended', handleEnded)
-      audio.removeEventListener('error', handleError)
       audioRef.current = null
+      activeAudio = null
     }
   }, [])
 
@@ -131,6 +178,17 @@ export function useAudioPlayer() {
       if (!store.currentTrack || store.currentTrack.type !== 'audio') return
       if (status.trackId && activeId !== status.trackId) return
 
+      if (status.error) {
+        nativeTrackIdRef.current = null
+        nativeReportedPlayingRef.current = false
+        store.setPlaybackStatus({
+          isBuffering: false,
+          isPlaying: false,
+          error: status.error,
+        })
+        return
+      }
+
       const recentlyToggled = Date.now() - (store.lastPlayToggleAt || 0) < 900
       const resolvedPlaying = recentlyToggled ? store.isPlaying : Boolean(status.isPlaying)
       nativeReportedPlayingRef.current = resolvedPlaying
@@ -141,7 +199,7 @@ export function useAudioPlayer() {
       store.setPlaybackStatus({
         isBuffering: Boolean(status.isBuffering),
         isPlaying: resolvedPlaying,
-        error: status.error || null,
+        error: null,
       })
 
       const timerResult = useSleepTimerStore.getState().evaluateTimer()
@@ -337,7 +395,11 @@ export function useAudioPlayer() {
 
       ;(async () => {
         try {
-          const streamUrl = await getAuthenticatedStreamUrl(trackId)
+          const signedUrl = await getAuthenticatedStreamUrl(trackId)
+          const streamUrl = signedUrl || getStreamUrl(trackId)
+          if (!streamUrl) {
+            throw new Error('Backend unavailable. Please check your internet connection.')
+          }
           if (nativeTrackIdRef.current !== trackId) return
           await plugin.playAudioTrack({
             trackId,

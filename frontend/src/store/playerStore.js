@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { resumeAudioContext } from '../utils/audioReactive.js'
 import { getTrackSourceType, isExternalTrack } from '../utils/trackSource.js'
 import { useSettingsStore } from './settingsStore.js'
 
@@ -89,6 +90,7 @@ export const usePlayerStore = create()(
       lastPlayToggleAt: 0,
 
       play: (rawTrack, queueTracks) => {
+        resumeAudioContext()
         const state = get()
         const track = normalizePlayerTrack(rawTrack)
 
@@ -164,6 +166,7 @@ export const usePlayerStore = create()(
   pause: () => set({ isPlaying: false, lastPlayToggleAt: Date.now() }),
 
   togglePlay: () => {
+    resumeAudioContext()
     const state = get()
     if (!state.currentTrack) {
       if (state.queue.length > 0) state.play()
