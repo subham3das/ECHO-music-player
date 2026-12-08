@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /contact
+Allow: /privacy
+Allow: /terms
+Allow: /cookies
+Allow: /dmca
+Allow: /guidelines
+Allow: /licenses
+Allow: /login
+Allow: /register
+
+Sitemap: https://echo-music-player-five.vercel.app/sitemap.xml

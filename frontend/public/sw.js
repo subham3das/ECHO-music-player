@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echo-app-cache-v19'
+const CACHE_NAME = 'echo-app-cache-v20'
 const APP_SHELL_URLS = ['/', '/index.html', '/echo-icon.svg', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {

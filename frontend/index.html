@@ -4,10 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#09090B" />
+    <title>Echo — Music, Built by the Community</title>
     <meta
       name="description"
-      content="Echo — Private-first personal music streaming application."
+      content="Discover, upload, and organize music in one place. Build your own library, explore community recommendations, and listen across web and Android."
     />
+    <link rel="canonical" href="https://echo-music-player-five.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Echo" />
+    <meta property="og:title" content="Echo — Music, Built by the Community" />
+    <meta
+      property="og:description"
+      content="Discover, upload, and organize music in one place. Build your own personal library, explore community recommendations, and stream across web and Android."
+    />
+    <meta property="og:url" content="https://echo-music-player-five.vercel.app/" />
+    <meta property="og:image" content="https://echo-music-player-five.vercel.app/screenshots/desktop-player.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Echo — Music, Built by the Community" />
+    <meta
+      name="twitter:description"
+      content="Discover, upload, and organize music in one place across web and Android."
+    />
+    <meta name="twitter:image" content="https://echo-music-player-five.vercel.app/screenshots/desktop-player.webp" />
     <link rel="icon" type="image/svg+xml" href="/echo-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,7 +34,21 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <title>Echo — Personal Music Player</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Echo",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web, Android",
+        "description": "Discover, upload, and organize music in one place. Build your personal music library and explore community recommendations across web and Android.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body class="bg-echo-bg text-echo-text antialiased selection:bg-echo-primary/30 selection:text-white">
     <div id="root"></div>
