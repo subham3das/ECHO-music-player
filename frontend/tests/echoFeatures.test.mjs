@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import { MOBILE_PRIMARY_NAV_ITEMS } from '../src/constants/routes.js'
+import { usePlayerStore } from '../src/store/playerStore.js'
 import { useSleepTimerStore, computeFadeMultiplier, formatSleepCountdown } from '../src/store/sleepTimerStore.js'
 import { MOOD_MIX_CARDS } from '../src/constants/moods.js'
 import { buildSeededPalette } from '../src/utils/artworkPalette.js'
@@ -118,5 +119,31 @@ describe('Echo v2 Features Unit Suite', () => {
     const hit = analyzeSpectrumFrame(kickBins, tracker, 1000)
     assert.ok(hit.triggeredBeat >= 0.65)
     assert.equal(tracker.hasSignal, true)
+  })
+
+  it('reorders and jumps within desktop queue while preserving source isolation', () => {
+    const store = usePlayerStore.getState()
+    store.resetPlayer()
+    const t1 = { _id: 'e1', title: 'One', artist: 'A', sourceType: 'uploaded' }
+    const t2 = { _id: 'e2', title: 'Two', artist: 'B', sourceType: 'uploaded' }
+    const t3 = { _id: 'e3', title: 'Three', artist: 'C', sourceType: 'uploaded' }
+    const yt = { _id: 'y1', title: 'YT', artist: 'D', sourceType: 'youtube', youtubeId: 'abc' }
+
+    store.play(t1, [t2, t3, yt])
+    assert.deepEqual(
+      usePlayerStore.getState().queue.map((t) => t._id),
+      ['e2', 'e3'],
+    )
+
+    store.reorderQueue([t3, t2, yt])
+    assert.deepEqual(
+      usePlayerStore.getState().queue.map((t) => t._id),
+      ['e3', 'e2'],
+    )
+
+    store.jumpToQueueIndex(1)
+    assert.equal(usePlayerStore.getState().currentTrack._id, 'e2')
+    assert.equal(usePlayerStore.getState().queue.length, 0)
+    assert.equal(usePlayerStore.getState().isPlaying, true)
   })
 })

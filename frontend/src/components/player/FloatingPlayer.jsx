@@ -64,7 +64,7 @@ export function FloatingPlayer() {
           exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
           aria-label="Desktop floating player"
-          className="hidden md:block fixed bottom-5 left-[calc(16rem+1.5rem)] right-6 z-30"
+          className="hidden md:block lg:hidden fixed bottom-5 left-[calc(16rem+1.5rem)] right-6 z-30"
         >
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-6 rounded-2xl border border-echo-border bg-echo-surface/95 px-5 py-3 shadow-xl shadow-black/10 backdrop-blur-xl dark:shadow-black/50">
             <div className="flex w-72 min-w-0 items-center gap-3">

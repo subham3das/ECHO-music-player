@@ -9,6 +9,7 @@ import { usePlayerStore } from '../../store/playerStore.js'
 import { useSleepTimerStore } from '../../store/sleepTimerStore.js'
 import { isMongoObjectId } from '../../utils/mongoId.js'
 import { BackgroundPermissionPrompt } from './BackgroundPermissionPrompt'
+import { DesktopPlayerShell } from './DesktopPlayerShell'
 import { ExpandedPlayer } from './ExpandedPlayer'
 import { FloatingPlayer } from './FloatingPlayer'
 import { MiniPlayer } from './MiniPlayer'
@@ -161,6 +162,7 @@ export function PlayerProvider({ children }) {
       {children}
       <YoutubePlayer />
       <FloatingPlayer />
+      <DesktopPlayerShell />
       <MiniPlayer />
       <ExpandedPlayer />
       <Queue />

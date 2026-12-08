@@ -397,6 +397,45 @@ export const usePlayerStore = create()(
       }
     }),
 
+  reorderQueue: (nextQueue) =>
+    set((state) => {
+      if (!Array.isArray(nextQueue)) return state
+      const activeSource = resolveActiveSource(state)
+      const scoped = activeSource
+        ? filterQueueForSource(nextQueue, activeSource, getTrackId(state.currentTrack))
+        : nextQueue
+      return { queue: scoped }
+    }),
+
+  jumpToQueueIndex: (index) => {
+    const state = get()
+    const current = normalizePlayerTrack(state.currentTrack)
+    const activeSource = resolveActiveSource(state)
+    const scoped = activeSource ? filterQueueForSource(state.queue, activeSource) : state.queue
+    if (index < 0 || index >= scoped.length) return
+    const target = scoped[index]
+    const remaining = scoped.slice(index + 1)
+    const nextHistory =
+      current && current.sourceType === target.sourceType
+        ? [...filterQueueForSource(state.history, target.sourceType).slice(-49), current]
+        : state.history
+    resumeAudioContext()
+    set({
+      currentTrack: target,
+      currentSourceType: target.sourceType,
+      trackType: target.type,
+      queue: remaining,
+      history: nextHistory,
+      isPlaying: true,
+      currentTime: 0,
+      bufferedTime: 0,
+      duration: target.duration || 0,
+      isBuffering: true,
+      error: null,
+      lastPlayToggleAt: Date.now(),
+    })
+  },
+
   updateTrackMetadata: (song) =>
     set((state) => {
       const targetId = getTrackId(song)

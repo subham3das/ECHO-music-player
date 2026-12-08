@@ -17,6 +17,8 @@ export function LivingArtworkStage({
   isActive = true,
   showLyrics = false,
   pointerRef,
+  artworkClassName,
+  artworkLayoutId,
 }) {
   const trackKey = track?.id || track?._id || 'idle'
   const isUploadedWebAudio = !isYoutube && !isNativeAndroid()
@@ -157,12 +159,17 @@ export function LivingArtworkStage({
           ref={beatScaleRef}
           className="will-change-transform"
         >
-          <div
+          <motion.div
             ref={glowCardRef}
+            layoutId={artworkLayoutId}
+            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
             style={{
               boxShadow: '0 18px 44px rgba(0,0,0,0.42)',
             }}
-            className="relative w-[min(74vw,296px)] aspect-square overflow-hidden rounded-[28px] border border-white/15 bg-echo-surface/80 transition-[box-shadow] duration-300 sm:w-72"
+            className={cn(
+              'relative w-[min(74vw,296px)] aspect-square overflow-hidden rounded-[28px] border border-white/15 bg-echo-surface/80 transition-[box-shadow] duration-300 sm:w-72',
+              artworkClassName,
+            )}
           >
             <AnimatePresence mode="wait">
               {showLyrics ? (
@@ -208,7 +215,7 @@ export function LivingArtworkStage({
                 <Loader2 className={cn('h-8 w-8 animate-spin text-white/90')} />
               </div>
             )}
-          </div>
+          </motion.div>
         </div>
       </motion.div>
     </div>

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { useToast } from '../../hooks/useToast'
 import { usePlayerStore } from '../../store/playerStore.js'
 import { formatSleepCountdown, useSleepTimerStore } from '../../store/sleepTimerStore.js'
@@ -39,55 +40,12 @@ import { LibraryButton } from '../common/LibraryButton'
 import { AddToPlaylistModal } from '../playlist/AddToPlaylistModal'
 import { ErrorMessage } from '../ui'
 import { LivingArtworkStage } from './LivingArtworkStage'
+import { MotionPlayerButton } from './MotionPlayerButton'
 import { SeekBar } from './SeekBar'
 import { SleepTimerModal } from './SleepTimerModal'
 
-function MotionPlayerButton({
-  onClick,
-  ariaLabel,
-  title,
-  className,
-  children,
-  haptic = 'light',
-}) {
-  const [rippleKey, setRippleKey] = useState(0)
-
-  const handleClick = (e) => {
-    triggerHaptic(haptic)
-    setRippleKey((k) => k + 1)
-    onClick?.(e)
-  }
-
-  return (
-    <motion.button
-      type="button"
-      whileTap={{ scale: 0.86 }}
-      whileHover={{ scale: 1.06 }}
-      transition={{ type: 'spring', stiffness: 460, damping: 24 }}
-      onClick={handleClick}
-      aria-label={ariaLabel}
-      title={title}
-      className={cn(
-        'relative flex shrink-0 touch-manipulation cursor-pointer items-center justify-center overflow-hidden rounded-full select-none',
-        className,
-      )}
-    >
-      {rippleKey > 0 && (
-        <motion.span
-          key={rippleKey}
-          aria-hidden="true"
-          initial={{ opacity: 0.38, scale: 0.25 }}
-          animate={{ opacity: 0, scale: 1.55 }}
-          transition={{ duration: 0.42, ease: 'easeOut' }}
-          className="pointer-events-none absolute inset-0 rounded-full bg-white/30"
-        />
-      )}
-      {children}
-    </motion.button>
-  )
-}
-
 export function ExpandedPlayer() {
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
   const isExpanded = usePlayerStore((state) => state.isExpanded)
   const currentTrack = usePlayerStore((state) => state.currentTrack)
   const queueCount = usePlayerStore((state) => state.queue.length)
@@ -232,6 +190,8 @@ export function ExpandedPlayer() {
     setDragOffsetY(0)
     swipeStartYRef.current = null
   }
+
+  if (isDesktop) return null
 
   const controlGlassClass = isYoutube
     ? 'bg-black/35 text-white hover:bg-black/55'
