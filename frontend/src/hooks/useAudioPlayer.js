@@ -51,9 +51,31 @@ export function useAudioPlayer() {
       usePlayerStore.getState().setPlaybackStatus({ isBuffering: false })
     }
 
+    const getBufferedEnd = (el) => {
+      if (!el?.buffered?.length) return undefined
+      const now = el.currentTime || 0
+      for (let i = 0; i < el.buffered.length; i += 1) {
+        if (now >= el.buffered.start(i) - 0.5 && now <= el.buffered.end(i) + 0.5) {
+          return el.buffered.end(i)
+        }
+      }
+      return el.buffered.end(el.buffered.length - 1)
+    }
+
     const handleTimeUpdate = () => {
       if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
-      usePlayerStore.getState().setProgress({ currentTime: activeAudio.currentTime || 0 })
+      usePlayerStore.getState().setProgress({
+        currentTime: activeAudio.currentTime || 0,
+        bufferedTime: getBufferedEnd(activeAudio),
+      })
+    }
+
+    const handleBufferProgress = () => {
+      if (!activeAudio || usePlayerStore.getState().currentTrack?.type !== 'audio') return
+      const bufferedTime = getBufferedEnd(activeAudio)
+      if (bufferedTime !== undefined) {
+        usePlayerStore.getState().setProgress({ bufferedTime })
+      }
     }
 
     const handleWaiting = () => {
@@ -85,6 +107,7 @@ export function useAudioPlayer() {
       if (!el) return
       el.removeEventListener('loadedmetadata', handleLoadedMetadata)
       el.removeEventListener('timeupdate', handleTimeUpdate)
+      el.removeEventListener('progress', handleBufferProgress)
       el.removeEventListener('waiting', handleWaiting)
       el.removeEventListener('canplay', handleCanPlay)
       el.removeEventListener('playing', handleCanPlay)
@@ -102,6 +125,7 @@ export function useAudioPlayer() {
       el.volume = (storeState.isMuted ? 0 : storeState.volume) * useSleepTimerStore.getState().fadeMultiplier
       el.addEventListener('loadedmetadata', handleLoadedMetadata)
       el.addEventListener('timeupdate', handleTimeUpdate)
+      el.addEventListener('progress', handleBufferProgress)
       el.addEventListener('waiting', handleWaiting)
       el.addEventListener('canplay', handleCanPlay)
       el.addEventListener('playing', handleCanPlay)

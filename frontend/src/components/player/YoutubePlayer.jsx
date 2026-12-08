@@ -234,9 +234,14 @@ export function YoutubePlayer() {
       }
 
       if (Number.isFinite(currentTime)) {
+        const loadedFrac = player.getVideoLoadedFraction?.()
+        const resolvedDur = Number.isFinite(dur) && dur > 0 ? dur : store.duration
         store.setProgress({
           currentTime,
           ...(Number.isFinite(dur) && dur > 0 ? { duration: dur } : {}),
+          ...(Number.isFinite(loadedFrac) && resolvedDur > 0
+            ? { bufferedTime: Math.min(resolvedDur, loadedFrac * resolvedDur) }
+            : {}),
         })
       }
     }, 250)

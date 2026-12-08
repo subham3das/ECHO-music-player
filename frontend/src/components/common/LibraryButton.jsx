@@ -3,6 +3,7 @@ import { Check, Plus } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useLibraryStore } from '../../store/libraryStore.js'
 import { cn } from '../../utils/cn'
+import { triggerHaptic } from '../../utils/haptics.js'
 import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { isMongoObjectId } from '../../utils/mongoId.js'
 
@@ -25,6 +26,7 @@ export function LibraryButton({
   const handleClick = async (event) => {
     if (stopPropagation) event.stopPropagation()
     if (!track || !trackId) return
+    triggerHaptic('light')
     const nextAdded = !isAdded
     onAfterToggle?.(nextAdded)
     try {

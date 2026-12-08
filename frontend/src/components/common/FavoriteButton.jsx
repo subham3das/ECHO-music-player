@@ -4,6 +4,7 @@ import { Heart } from 'lucide-react'
 import { useToast } from '../../hooks/useToast'
 import { useFavoriteStore } from '../../store/favoriteStore.js'
 import { cn } from '../../utils/cn'
+import { triggerHaptic } from '../../utils/haptics.js'
 import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { isMongoObjectId } from '../../utils/mongoId.js'
 
@@ -28,6 +29,7 @@ export function FavoriteButton({
   const handleClick = async (event) => {
     if (stopPropagation) event.stopPropagation()
     if (!track || !trackId || pendingLiked !== null) return
+    triggerHaptic('light')
     if (onToggle) {
       onToggle(track)
       return

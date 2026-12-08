@@ -1,10 +1,10 @@
 const DEFAULT_PALETTE = {
-  primaryRgba: 'rgba(124, 58, 237, 0.24)',
-  secondaryRgba: 'rgba(6, 182, 212, 0.16)',
-  accentHex: '#7C3AED',
+  primaryRgba: 'rgba(139, 92, 246, 0.22)',
+  secondaryRgba: 'rgba(99, 102, 241, 0.14)',
+  accentHex: '#a78bfa',
 }
 
-const CURATED_HUES = [262, 192, 328, 222, 158, 28, 286, 174]
+const CURATED_HUES = [258, 285, 326, 218, 168, 24, 240, 198]
 const paletteCache = new Map()
 
 function hashString(input = '') {
@@ -28,16 +28,35 @@ function hslToHex(h, s, l) {
 export function buildSeededPalette(seed = '') {
   if (!seed) return DEFAULT_PALETTE
   const h = CURATED_HUES[hashString(seed) % CURATED_HUES.length]
-  const h2 = (h + 42) % 360
+  const h2 = (h + 36) % 360
   return {
-    primaryRgba: `hsla(${h}, 76%, 56%, 0.26)`,
-    secondaryRgba: `hsla(${h2}, 82%, 54%, 0.18)`,
-    accentHex: hslToHex(h, 74, 62),
+    primaryRgba: `hsla(${h}, 58%, 48%, 0.24)`,
+    secondaryRgba: `hsla(${h2}, 62%, 44%, 0.16)`,
+    accentHex: hslToHex(h, 62, 60),
   }
 }
 
 export function getCachedPalette(url) {
   return url && paletteCache.has(url) ? paletteCache.get(url) : null
+}
+
+function rgbToPalette(r, g, b, secondaryRgb = null) {
+  const max = Math.max(r, g, b, 1)
+  const boost = max < 115 ? 132 / max : max > 225 ? 215 / max : 1
+  const br = Math.min(255, Math.round(r * boost))
+  const bg = Math.min(255, Math.round(g * boost))
+  const bb = Math.min(255, Math.round(b * boost))
+  const [sr, sg, sb] = secondaryRgb || [
+    Math.min(255, Math.round(br * 0.8 + 26)),
+    Math.min(255, Math.round(bg * 0.8 + 18)),
+    Math.min(255, Math.round(bb * 0.8 + 30)),
+  ]
+  const accentHex = `#${br.toString(16).padStart(2, '0')}${bg.toString(16).padStart(2, '0')}${bb.toString(16).padStart(2, '0')}`
+  return {
+    primaryRgba: `rgba(${br}, ${bg}, ${bb}, 0.30)`,
+    secondaryRgba: `rgba(${sr}, ${sg}, ${sb}, 0.18)`,
+    accentHex,
+  }
 }
 
 export function sampleArtworkPalette(url, seed = '') {
@@ -54,36 +73,48 @@ export function sampleArtworkPalette(url, seed = '') {
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas')
-        canvas.width = 8
-        canvas.height = 8
+        canvas.width = 10
+        canvas.height = 10
         const ctx = canvas.getContext('2d')
-        ctx.drawImage(img, 0, 0, 8, 8)
-        const data = ctx.getImageData(0, 0, 8, 8).data
-        let r = 0
-        let g = 0
-        let b = 0
-        let count = 0
+        ctx.drawImage(img, 0, 0, 10, 10)
+        const data = ctx.getImageData(0, 0, 10, 10).data
+
+        let weightSum = 0
+        let rWeighted = 0
+        let gWeighted = 0
+        let bWeighted = 0
+        let topSample = null
+        let topScore = -1
+
         for (let i = 0; i < data.length; i += 4) {
           if (data[i + 3] < 128) continue
-          r += data[i]
-          g += data[i + 1]
-          b += data[i + 2]
-          count += 1
+          const pr = data[i]
+          const pg = data[i + 1]
+          const pb = data[i + 2]
+          const maxC = Math.max(pr, pg, pb)
+          const minC = Math.min(pr, pg, pb)
+          const chroma = maxC - minC
+          const luma = 0.299 * pr + 0.587 * pg + 0.114 * pb
+          // Prefer rich colorful tones without extreme dark/white clipping
+          const lumaGate = luma > 22 && luma < 232 ? 1 : 0.25
+          const weight = (1 + chroma / 36) * lumaGate
+          rWeighted += pr * weight
+          gWeighted += pg * weight
+          bWeighted += pb * weight
+          weightSum += weight
+
+          const score = chroma * lumaGate
+          if (score > topScore) {
+            topScore = score
+            topSample = [pr, pg, pb]
+          }
         }
-        if (count === 0) throw new Error('Empty image')
-        r = Math.round(r / count)
-        g = Math.round(g / count)
-        b = Math.round(b / count)
-        const max = Math.max(r, g, b, 1)
-        const boost = max < 110 ? 130 / max : 1
-        const br = Math.min(255, Math.round(r * boost))
-        const bg = Math.min(255, Math.round(g * boost))
-        const bb = Math.min(255, Math.round(b * boost))
-        const palette = {
-          primaryRgba: `rgba(${br}, ${bg}, ${bb}, 0.28)`,
-          secondaryRgba: `rgba(${Math.min(255, bg + 20)}, ${Math.min(255, bb + 30)}, ${br}, 0.16)`,
-          accentHex: `#${br.toString(16).padStart(2, '0')}${bg.toString(16).padStart(2, '0')}${bb.toString(16).padStart(2, '0')}`,
-        }
+
+        if (weightSum === 0) throw new Error('Empty image')
+        const avgR = Math.round(rWeighted / weightSum)
+        const avgG = Math.round(gWeighted / weightSum)
+        const avgB = Math.round(bWeighted / weightSum)
+        const palette = rgbToPalette(avgR, avgG, avgB, topSample)
         paletteCache.set(url, palette)
         resolve(palette)
       } catch {

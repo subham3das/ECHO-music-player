@@ -75,6 +75,7 @@ export const usePlayerStore = create()(
       history: [],
       isPlaying: false,
       currentTime: 0,
+      bufferedTime: 0,
       duration: 0,
       volume: useSettingsStore.getState().defaultVolume ?? 0.85,
       previousVolume: useSettingsStore.getState().defaultVolume ?? 0.85,
@@ -122,6 +123,7 @@ export const usePlayerStore = create()(
             history: nextHistory,
             isPlaying: true,
             currentTime: 0,
+            bufferedTime: 0,
             duration: track.duration || 0,
             isBuffering: true,
             error: null,
@@ -156,6 +158,7 @@ export const usePlayerStore = create()(
             queue: rest,
             isPlaying: true,
             currentTime: 0,
+            bufferedTime: 0,
             duration: first.duration || 0,
             isBuffering: true,
             error: null,
@@ -206,6 +209,7 @@ export const usePlayerStore = create()(
             : eligibleHistory,
         isPlaying: true,
         currentTime: 0,
+        bufferedTime: 0,
         duration: nextTrack.duration || 0,
         isBuffering: true,
         error: null,
@@ -225,6 +229,7 @@ export const usePlayerStore = create()(
           history: [],
           isPlaying: true,
           currentTime: 0,
+          bufferedTime: 0,
           duration: first.duration || 0,
           isBuffering: true,
           error: null,
@@ -274,6 +279,7 @@ export const usePlayerStore = create()(
       history: nextHistory,
       isPlaying: true,
       currentTime: 0,
+      bufferedTime: 0,
       duration: prevTrack.duration || 0,
       isBuffering: true,
       error: null,
@@ -438,10 +444,11 @@ export const usePlayerStore = create()(
 
   toggleQueueOpen: () => set((state) => ({ isQueueOpen: !state.isQueueOpen })),
 
-  setProgress: ({ currentTime, duration }) =>
+  setProgress: ({ currentTime, duration, bufferedTime }) =>
     set((state) => ({
       currentTime: currentTime ?? state.currentTime,
       duration: duration ?? state.duration,
+      bufferedTime: bufferedTime ?? state.bufferedTime,
     })),
 
   setPlaybackStatus: (patch) => set(patch),
@@ -455,6 +462,7 @@ export const usePlayerStore = create()(
       history: [],
       isPlaying: false,
       currentTime: 0,
+      bufferedTime: 0,
       duration: 0,
       isExpanded: false,
       isQueueOpen: false,
