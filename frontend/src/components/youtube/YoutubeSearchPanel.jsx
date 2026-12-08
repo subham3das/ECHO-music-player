@@ -310,7 +310,7 @@ export function YoutubeSearchPanel({
         isLoading={isSearching}
         aria-label="Search YouTube"
         title="Search"
-        className="h-9 w-9 shrink-0 rounded-full"
+        className="!h-9 !w-9 shrink-0 rounded-full"
       >
         {!isSearching && <Search className="h-4 w-4" />}
       </Button>

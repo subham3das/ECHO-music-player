@@ -15,10 +15,17 @@ const VARIANT_CLASSES = {
 }
 
 const SIZE_CLASSES = {
-  sm: 'h-8 px-3 text-xs rounded-lg gap-1.5',
-  md: 'h-10 px-4 text-sm rounded-xl gap-2',
-  lg: 'h-11 px-5 text-sm rounded-xl gap-2',
-  icon: 'h-10 w-10 rounded-xl justify-center',
+  sm: 'h-8 px-3 text-xs gap-1.5',
+  md: 'h-10 px-4 text-sm gap-2',
+  lg: 'h-11 px-5 text-sm gap-2',
+  icon: 'h-10 w-10 justify-center',
+}
+
+const DEFAULT_RADIUS_CLASSES = {
+  sm: 'rounded-lg',
+  md: 'rounded-xl',
+  lg: 'rounded-xl',
+  icon: 'rounded-xl',
 }
 
 export const Button = forwardRef(
@@ -36,6 +43,8 @@ export const Button = forwardRef(
     },
     ref,
   ) => {
+    const hasCustomRadius = typeof className === 'string' && /\brounded-/.test(className)
+
     return (
       <button
         ref={ref}
@@ -47,6 +56,7 @@ export const Button = forwardRef(
           'disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
+          !hasCustomRadius && DEFAULT_RADIUS_CLASSES[size],
           className,
         )}
         {...props}
