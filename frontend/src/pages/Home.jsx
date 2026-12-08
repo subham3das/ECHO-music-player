@@ -13,6 +13,7 @@ import {
 import { Link } from 'react-router-dom'
 import { BecauseYouLikedSection } from '../components/home/BecauseYouLikedSection'
 import { ContinueListeningSection } from '../components/home/ContinueListeningSection'
+import { DailyMixSection } from '../components/home/DailyMixSection'
 import { EchoMixSection } from '../components/home/EchoMixSection'
 import { HomeHeader } from '../components/home/HomeHeader'
 import { MoodAndSurpriseSection } from '../components/home/MoodAndSurpriseSection'
@@ -444,6 +445,9 @@ export function Home() {
 
         {/* Section 2: Echo Mix */}
         <EchoMixSection onTrackAdded={loadHome} onAddToPlaylist={setTrackForPlaylist} />
+
+        {/* Dynamic Daily Mixes */}
+        <DailyMixSection />
 
         {/* Section 3: Trending on Echo */}
         <HomeTrackRow

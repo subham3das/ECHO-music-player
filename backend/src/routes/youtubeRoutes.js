@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   browseTracks,
   deleteTrack,
+  getDailyMixes,
   getEchoMix,
   getTracks,
   saveTrack,
@@ -18,6 +19,7 @@ router.use(protect)
 router.post('/', validateBody(saveYoutubeTrackSchema), saveTrack)
 router.get('/search', searchTracks)
 router.get('/echo-mix', getEchoMix)
+router.get('/daily-mixes', getDailyMixes)
 router.get('/browse', browseTracks)
 router.get('/', getTracks)
 router.delete('/:id', deleteTrack)

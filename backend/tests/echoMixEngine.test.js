@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
 import {
   clearEchoMixPoolCache,
+  getMultiHopSimilarArtists,
   isJunkRecommendation,
   normalizeSongFingerprint,
   scoreCandidate,
@@ -12,7 +13,7 @@ describe('Echo Mix Recommendation Engine Rules', () => {
     clearEchoMixPoolCache()
   })
 
-  it('rejects lyric videos, slowed+reverb, nightcore, 8D, karaoke, covers, reactions, and long compilations', () => {
+  it('rejects lyric videos, slowed+reverb, nightcore, 8D, karaoke, covers, reactions, playlists, collections, and long compilations', () => {
     const blocked = [
       { youtubeId: 'aaaaaaaaaaa', rawTitle: 'Kesariya (Lyrics) - Arijit Singh', channel: 'LyricChannel', duration: 220 },
       { youtubeId: 'bbbbbbbbbbb', rawTitle: 'Blinding Lights (Slowed + Reverb)', channel: 'MoodVibes', duration: 240 },
@@ -22,6 +23,8 @@ describe('Echo Mix Recommendation Engine Rules', () => {
       { youtubeId: 'fffffffffff', rawTitle: 'Tum Hi Ho Guitar Cover by John', channel: 'JohnAcoustic', duration: 200 },
       { youtubeId: 'ggggggggggg', rawTitle: 'Vocal Coach Reaction to Arijit Singh', channel: 'ReactPro', duration: 480 },
       { youtubeId: 'hhhhhhhhhhh', rawTitle: 'Best of Arijit Singh Full Album Jukebox', channel: 'T-Series', duration: 3600 },
+      { youtubeId: 'jjjjjjjjjjj', rawTitle: 'Anuv Jain Playlist 2026', channel: 'Mixes', duration: 240 },
+      { youtubeId: 'kkkkkkkkkkk', rawTitle: 'Anuv Jain Collection Audio', channel: 'Mixes', duration: 240 },
       { youtubeId: 'iiiiiiiiiii', rawTitle: 'Short Clip', channel: 'VEVO', duration: 35 },
     ]
 
@@ -38,6 +41,19 @@ describe('Echo Mix Recommendation Engine Rules', () => {
       }),
       false,
     )
+  })
+
+  it('performs multi-hop Smart Discovery from Anuv Jain through similar indie artists', () => {
+    const similar = getMultiHopSimilarArtists(['Anuv Jain'])
+    for (const expected of [
+      'Prateek Kuhad',
+      'The Local Train',
+      'When Chai Met Toast',
+      'Ritviz',
+      'Easy Wanderlings',
+    ]) {
+      assert.ok(similar.includes(expected), `Expected ${expected} in ${similar.join(', ')}`)
+    }
   })
 
   it('scores official channels higher and normalizes duplicate song fingerprints cleanly', () => {

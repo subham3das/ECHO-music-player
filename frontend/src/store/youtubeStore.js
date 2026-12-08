@@ -9,6 +9,7 @@ const MAX_SEARCH_CACHE_ENTRIES = 25
 
 let inFlightYoutubeFetch = null
 let inFlightEchoMixFetch = null
+let inFlightDailyMixFetch = null
 const youtubeSearchCache = new Map()
 
 function readRecentSearches() {
@@ -69,12 +70,16 @@ export const useYoutubeStore = create((set, get) => ({
   echoMixFetchedAt: 0,
   isEchoMixLoading: false,
   echoMixError: null,
+  dailyMixes: [],
+  dailyMixDate: '',
+  isDailyMixesLoading: false,
 
   setCurrentYoutubeTrack: (track) => set({ currentYoutubeTrack: track }),
 
   clearTracks: () => {
     inFlightYoutubeFetch = null
     inFlightEchoMixFetch = null
+    inFlightDailyMixFetch = null
     youtubeSearchCache.clear()
     set({
       tracks: [],
@@ -91,7 +96,42 @@ export const useYoutubeStore = create((set, get) => ({
       echoMixFetchedAt: 0,
       isEchoMixLoading: false,
       echoMixError: null,
+      dailyMixes: [],
+      dailyMixDate: '',
+      isDailyMixesLoading: false,
     })
+  },
+
+  fetchDailyMixes: async ({ refresh = false } = {}) => {
+    const today = new Date().toISOString().slice(0, 10)
+    const state = get()
+    if (!refresh && state.dailyMixes.length > 0 && state.dailyMixDate === today) {
+      return state.dailyMixes
+    }
+    if (inFlightDailyMixFetch && !refresh) return inFlightDailyMixFetch
+
+    set({ isDailyMixesLoading: true })
+    const req = youtubeService
+      .getDailyMixes()
+      .then((data) => {
+        const mixes = data?.mixes || []
+        set({
+          dailyMixes: mixes,
+          dailyMixDate: data?.dateKey || today,
+          isDailyMixesLoading: false,
+        })
+        return mixes
+      })
+      .catch((error) => {
+        set({ isDailyMixesLoading: false })
+        throw error
+      })
+      .finally(() => {
+        if (inFlightDailyMixFetch === req) inFlightDailyMixFetch = null
+      })
+
+    inFlightDailyMixFetch = req
+    return req
   },
 
   fetchEchoMix: async ({ refresh = false, limit = 12, excludeYoutubeId = '' } = {}) => {

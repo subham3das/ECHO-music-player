@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { LogOut, Menu, Moon, RefreshCw, Sun, X } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Avatar, Button, EchoLogo } from '../components/ui'
+import { Avatar, Button, EchoLogo, Loader } from '../components/ui'
 import { PlayerProvider } from '../components/player/PlayerProvider'
 import { MOBILE_PRIMARY_NAV_ITEMS, NAV_ITEMS } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
@@ -238,14 +238,16 @@ export function AuthenticatedLayout() {
             </div>
           )}
           <div className="mx-auto w-full min-w-0 max-w-6xl">
-            <Outlet />
+            <Suspense fallback={<Loader size="lg" label="Loading..." className="py-20" />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>
 
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-3 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-[55] rounded-full border border-echo-border/80 bg-echo-surface/92 shadow-[0_14px_34px_rgba(0,0,0,0.2)] backdrop-blur-2xl dark:border-white/12 dark:bg-[#111218]/92 dark:shadow-[0_16px_38px_rgba(0,0,0,0.65)] md:hidden"
+        className="fixed inset-x-3 bottom-[max(0.65rem,env(safe-area-inset-bottom))] z-[60] select-none touch-manipulation rounded-full border border-echo-border/80 bg-echo-surface/92 shadow-[0_14px_34px_rgba(0,0,0,0.2)] backdrop-blur-2xl dark:border-white/12 dark:bg-[#111218]/92 dark:shadow-[0_16px_38px_rgba(0,0,0,0.65)] md:hidden"
       >
         <div className="grid h-14 grid-cols-5 items-center gap-1 px-2">
           {MOBILE_PRIMARY_NAV_ITEMS.map((item) => {
@@ -260,7 +262,7 @@ export function AuthenticatedLayout() {
                 onClick={() => usePlayerStore.getState().setExpanded(false)}
                 className={({ isActive }) =>
                   cn(
-                    'relative flex h-11 min-h-[44px] items-center justify-center rounded-full transition-transform active:scale-90',
+                    'relative flex h-11 min-h-[44px] touch-manipulation items-center justify-center rounded-full transition-transform active:scale-90',
                     isActive ? 'text-white' : 'text-echo-muted hover:text-echo-text',
                   )
                 }
@@ -268,19 +270,14 @@ export function AuthenticatedLayout() {
                 {({ isActive }) => (
                   <>
                     {isActive && (
-                      <motion.span
-                        layoutId="echo-mobile-nav-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                        className="absolute left-1/2 top-1/2 h-10 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-echo-primary shadow-[0_0_18px_rgba(124,58,237,0.55)]"
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-1/2 top-1/2 h-10 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-echo-primary shadow-[0_0_18px_rgba(124,58,237,0.55)] transition-all duration-200"
                       />
                     )}
-                    <motion.span
-                      animate={{ scale: isActive ? 1.1 : 1 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                      className="relative z-10 flex items-center justify-center"
-                    >
-                      <Icon className={cn('h-5 w-5 transition-all', isActive && 'stroke-[2.3]')} />
-                    </motion.span>
+                    <span className="pointer-events-none relative z-10 flex items-center justify-center transition-transform duration-200">
+                      <Icon className={cn('h-5 w-5 transition-transform duration-200', isActive && 'scale-110 stroke-[2.3]')} />
+                    </span>
                   </>
                 )}
               </NavLink>

@@ -5,11 +5,15 @@ import { User } from '../models/User.js'
 import { serializeSong } from '../utils/songPresenter.js'
 
 const EXTERNAL_SOURCE_TYPES = { $in: ['external', 'youtube'] }
-const MIX_POOL_TTL_MS = 12 * 60 * 1000
+const UPLOADED_SOURCE_TYPES = { $in: ['uploaded', 'upload'] }
+const MIX_POOL_TTL_MS = 10 * 60 * 1000
 const MIX_POOL_MAX_ENTRIES = 80
+const DAILY_MIX_MAX_ENTRIES = 100
 const echoMixPoolCache = new Map()
+const recentMixSeenCache = new Map()
+const dailyMixCache = new Map()
 
-// Rejects lyric videos, audio-modified reuploads, covers, reactions, compilations, and duplicate mixes
+// Rejects lyric videos, audio-modified reuploads, covers, reactions, playlists, collections, compilations
 const JUNK_PATTERNS = [
   /\blyrics?\b/i,
   /\blyrical\b/i,
@@ -26,6 +30,8 @@ const JUNK_PATTERNS = [
   /\bfull\s*album\b/i,
   /\bjukebox\b/i,
   /\bcompilation\b/i,
+  /\bcollection\b/i,
+  /\bplaylist\b/i,
   /\bnon[-\s]?stop\b/i,
   /\bmashup\b/i,
   /\bmegamix\b/i,
@@ -47,8 +53,14 @@ const SIMILAR_ARTISTS = {
   'arijit singh': ['Atif Aslam', 'Pritam', 'Vishal Mishra', 'Jubin Nautiyal', 'Darshan Raval', 'Armaan Malik'],
   'atif aslam': ['Arijit Singh', 'KK', 'Mohit Chauhan', 'Rahat Fateh Ali Khan', 'Anuv Jain'],
   'pritam': ['Arijit Singh', 'Amit Trivedi', 'Vishal-Shekhar', 'Sachin-Jigar', 'Shankar-Ehsaan-Loy'],
-  'anuv jain': ['Prateek Kuhad', 'The Local Train', 'Osho Jain', 'When Chai Met Toast', 'Ritviz'],
-  'prateek kuhad': ['Anuv Jain', 'When Chai Met Toast', 'The Yellow Diary', 'Zaeden', 'Taba Chake'],
+  'vishal mishra': ['Arijit Singh', 'Sachet Tandon', 'Darshan Raval', 'Pritam', 'Armaan Malik'],
+  'darshan raval': ['Armaan Malik', 'Vishal Mishra', 'Arijit Singh', 'Jubin Nautiyal', 'Zaeden'],
+  'anuv jain': ['Prateek Kuhad', 'The Local Train', 'When Chai Met Toast', 'Ritviz', 'Easy Wanderlings', 'Osho Jain'],
+  'prateek kuhad': ['The Local Train', 'When Chai Met Toast', 'Ritviz', 'Easy Wanderlings', 'Anuv Jain', 'Taba Chake'],
+  'the local train': ['When Chai Met Toast', 'Prateek Kuhad', 'Ritviz', 'Easy Wanderlings', 'Swastik The Band', 'Parvaaz'],
+  'when chai met toast': ['Easy Wanderlings', 'Ritviz', 'Prateek Kuhad', 'The Local Train', 'Anuv Jain', 'Dream Note'],
+  'ritviz': ['When Chai Met Toast', 'Easy Wanderlings', 'Zaeden', 'Prateek Kuhad', 'Anuv Jain', 'Nucleya'],
+  'easy wanderlings': ['When Chai Met Toast', 'Prateek Kuhad', 'The Local Train', 'Anuv Jain', 'Taba Chake'],
   'the weeknd': ['Frank Ocean', 'Bruno Mars', 'Chase Atlantic', 'Miguel', 'Post Malone', 'Bryson Tiller'],
   'lana del rey': ['Cigarettes After Sex', 'Lorde', 'Mitski', 'Beach House', 'Arctic Monkeys'],
   'taylor swift': ['Sabrina Carpenter', 'Olivia Rodrigo', 'Gracie Abrams', 'Lorde', 'Maisie Peters'],
@@ -84,6 +96,8 @@ const EXPLORATION_QUERIES = [
   'ambient electronic official audio',
   'alternative rnb official music video',
   'dream pop indie official release',
+  'nu disco funk official audio',
+  'indian indie acoustic official video',
 ]
 
 const MOOD_SPECS = {
@@ -117,8 +131,58 @@ const MOOD_SPECS = {
   },
 }
 
+const DAILY_MIX_THEMES = [
+  {
+    id: 'indie',
+    name: 'Daily Mix 1',
+    theme: 'Indie',
+    subtitle: 'Acoustic, bedroom pop & indie bands',
+    defaultArtists: ['Anuv Jain', 'Prateek Kuhad', 'The Local Train', 'When Chai Met Toast', 'Ritviz', 'Easy Wanderlings'],
+    fallbackQueries: ['indian indie official audio', 'indie folk acoustic official music video'],
+    accent: 'from-violet-600/35 via-indigo-500/20 to-slate-900/70 border-violet-400/35',
+  },
+  {
+    id: 'hindi-pop',
+    name: 'Daily Mix 2',
+    theme: 'Hindi Pop',
+    subtitle: 'Modern Bollywood & soulful vocals',
+    defaultArtists: ['Arijit Singh', 'Vishal Mishra', 'Pritam', 'Atif Aslam', 'Darshan Raval'],
+    fallbackQueries: ['hindi pop official music video', 'bollywood soulful official audio'],
+    accent: 'from-rose-600/35 via-pink-500/20 to-slate-900/70 border-rose-400/35',
+  },
+  {
+    id: 'international',
+    name: 'Daily Mix 3',
+    theme: 'International',
+    subtitle: 'Global pop, R&B & alt crossovers',
+    defaultArtists: ['The Weeknd', 'Billie Eilish', 'Coldplay', 'Arctic Monkeys', 'Tame Impala', 'Dua Lipa'],
+    fallbackQueries: ['contemporary pop official music video', 'modern rnb official audio'],
+    accent: 'from-cyan-500/35 via-sky-500/20 to-slate-900/70 border-cyan-400/35',
+  },
+  {
+    id: 'chill',
+    name: 'Daily Mix 4',
+    theme: 'Chill',
+    subtitle: 'Laid-back late evening grooves',
+    defaultArtists: ['Lana Del Rey', 'Cigarettes After Sex', 'Frank Ocean', 'Prateek Kuhad', 'Clairo'],
+    fallbackQueries: ['chill acoustic indie official audio', 'mellow neo soul official audio'],
+    accent: 'from-amber-500/30 via-orange-500/20 to-stone-900/70 border-amber-400/35',
+  },
+  {
+    id: 'workout',
+    name: 'Daily Mix 5',
+    theme: 'Workout',
+    subtitle: 'High-tempo beats & adrenaline',
+    defaultArtists: ['Imagine Dragons', 'Drake', 'Kendrick Lamar', 'AP Dhillon', 'Bruno Mars'],
+    fallbackQueries: ['high energy hip hop official audio', 'electronic dance official music video'],
+    accent: 'from-emerald-500/35 via-teal-500/20 to-slate-900/70 border-emerald-400/35',
+  },
+]
+
 export function clearEchoMixPoolCache() {
   echoMixPoolCache.clear()
+  recentMixSeenCache.clear()
+  dailyMixCache.clear()
 }
 
 export function isUsableArtist(name = '') {
@@ -157,7 +221,6 @@ export function isJunkRecommendation(item = {}, seedTitle = '') {
   if (!rawTitle || !item.youtubeId) return true
   if (JUNK_PATTERNS.some((re) => re.test(combined))) return true
 
-  // Block remix unless user's seed itself is a remix or channel looks official
   if (/\bremix\b/i.test(rawTitle) && !/\bremix\b/i.test(seedTitle) && !OFFICIAL_CHANNEL_RE.test(channel)) {
     return true
   }
@@ -192,14 +255,52 @@ export function scoreCandidate(item = {}, { preferredArtistsLower = new Set(), s
   return score
 }
 
+/**
+ * Performs multi-hop BFS across the artist graph (e.g. Anuv Jain -> Prateek Kuhad -> The Local Train -> ...).
+ */
+export function getMultiHopSimilarArtists(preferredArtists = [], dbPoolDocs = [], maxResults = 14) {
+  const seedLower = new Set(preferredArtists.map((a) => a.toLowerCase()))
+  const visited = new Set(seedLower)
+  const queue = preferredArtists.map((name) => ({ name, depth: 0 }))
+  const discovered = []
+
+  while (queue.length > 0 && discovered.length < maxResults) {
+    const { name, depth } = queue.shift()
+    if (depth >= 2) continue
+    const neighbors = SIMILAR_ARTISTS[name.toLowerCase()] || []
+    for (const rel of neighbors) {
+      const lower = rel.toLowerCase()
+      if (visited.has(lower)) continue
+      visited.add(lower)
+      discovered.push(rel)
+      queue.push({ name: rel, depth: depth + 1 })
+      if (discovered.length >= maxResults) break
+    }
+  }
+
+  for (const doc of dbPoolDocs) {
+    if (discovered.length >= maxResults) break
+    const artist = String(doc?.artist || '').trim()
+    const lower = artist.toLowerCase()
+    if (!isUsableArtist(artist) || visited.has(lower)) continue
+    visited.add(lower)
+    discovered.push(artist)
+  }
+
+  return discovered
+}
+
 function inferGenres({ artists = [], titles = [] }) {
   const text = `${artists.join(' ')} ${titles.join(' ')}`.toLowerCase()
   const detected = []
 
-  if (/(arijit|atif|pritam|jubin|vishal|shreya|neha|sonu|darshan|anuv|prateek|kesariya|tum hi|dil|pyaar|ishq)/.test(text)) {
+  if (/(anuv|prateek|local train|chai met toast|ritviz|wanderlings|tame impala|arctic|clairo|lorde|mitski)/.test(text)) {
+    detected.push('indie')
+  }
+  if (/(arijit|atif|pritam|jubin|vishal|shreya|neha|sonu|darshan|kesariya|tum hi|dil|pyaar|ishq)/.test(text)) {
     detected.push('hindi')
   }
-  if (/(ap dhillon|diljit|karan aujla|shubh|sidhu|jatt|mundian)/.test(text)) {
+  if (/(ap dhillon|diljit|karan aujla|shubh|sidhu|jatt)/.test(text)) {
     detected.push('punjabi')
   }
   if (/(weeknd|frank ocean|sza|miguel|brent|tiller|daniel caesar|khalid)/.test(text)) {
@@ -208,13 +309,10 @@ function inferGenres({ artists = [], titles = [] }) {
   if (/(drake|kendrick|j\.?\s*cole|travis|future|eminem|metro|kanye)/.test(text)) {
     detected.push('hiphop')
   }
-  if (/(arctic monkeys|tame impala|lana del rey|mitski|clairo|cigarettes after sex|neighbourhood|nirvana)/.test(text)) {
-    detected.push('indie')
-  }
   if (/(coldplay|imagine dragons|linkin park|queen|metallica|radiohead|green day)/.test(text)) {
     detected.push('rock')
   }
-  if (/(calvin harris|daft punk|odesza|flume|martin garrix|fred again|kygo)/.test(text)) {
+  if (/(calvin harris|daft punk|odesza|flume|martin garrix|fred again|kygo|ritviz)/.test(text)) {
     detected.push('electronic')
   }
   if (detected.length === 0) detected.push('pop', 'indie')
@@ -222,37 +320,19 @@ function inferGenres({ artists = [], titles = [] }) {
   return Array.from(new Set(detected))
 }
 
-function getSimilarArtistsForList(preferredArtists = [], dbPoolDocs = []) {
-  const seen = new Set(preferredArtists.map((a) => a.toLowerCase()))
-  const similar = []
-
-  for (const artist of preferredArtists) {
-    const mapped = SIMILAR_ARTISTS[artist.toLowerCase()] || []
-    for (const rel of mapped) {
-      const lower = rel.toLowerCase()
-      if (seen.has(lower)) continue
-      seen.add(lower)
-      similar.push(rel)
-    }
+function hashSeed(str = '') {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 16777619)
   }
-
-  // Mine co-occurring community artists as fallback similarity expansion
-  for (const doc of dbPoolDocs) {
-    const artist = String(doc?.artist || '').trim()
-    const lower = artist.toLowerCase()
-    if (!isUsableArtist(artist) || seen.has(lower)) continue
-    seen.add(lower)
-    similar.push(artist)
-    if (similar.length >= 10) break
-  }
-
-  return similar
+  return h >>> 0
 }
 
 function pickRandomDistinct(items = [], count = 1, offsetSeed = 0) {
   if (items.length <= count) return items
   const copy = [...items]
-  let seed = offsetSeed || Math.floor(Math.random() * 1000) + 1
+  let seed = (offsetSeed >>> 0) || 1
   for (let i = copy.length - 1; i > 0; i -= 1) {
     seed = (seed * 1664525 + 1013904223) >>> 0
     const j = seed % (i + 1)
@@ -268,7 +348,7 @@ function interleaveDiverseMix({
   excludeFingerprints,
   maxPerArtist = 2,
 }) {
-  // Ratio across buckets roughly: ~25% preferred, ~25% similar, ~20% genre, ~15% community, ~15% exploration
+  // ~25% preferred, ~25% multi-hop similar, ~20% genre, ~15% community, ~15% random exploration
   const cadence = ['preferred', 'similar', 'genre', 'community', 'preferred', 'similar', 'explore']
   const artistCounts = new Map()
   const chosen = []
@@ -310,7 +390,6 @@ function interleaveDiverseMix({
     }
   }
 
-  // Backfill remaining slots cleanly across all buckets if strict cap left slots empty
   if (chosen.length < limit) {
     for (const ignoreCap of [false, true]) {
       for (const bucket of Object.keys(pools)) {
@@ -324,6 +403,55 @@ function interleaveDiverseMix({
   }
 
   return chosen
+}
+
+function recordSeenMixIds(uidStr, tracks = []) {
+  const prev = recentMixSeenCache.get(uidStr)
+  const set = prev && Date.now() - prev.at < MIX_POOL_TTL_MS ? new Set(prev.ids) : new Set()
+  for (const t of tracks) {
+    if (t?.youtubeId) set.add(t.youtubeId)
+  }
+  while (set.size > 48) {
+    const oldest = set.values().next().value
+    if (oldest) set.delete(oldest)
+  }
+  recentMixSeenCache.set(uidStr, { ids: set, at: Date.now() })
+}
+
+async function gatherUserTasteSignals(userId) {
+  const [historyRows, favoriteRows, userDoc, communityTrendingDocs, recentUploadsDocs] = await Promise.all([
+    userId
+      ? ListeningHistory.find({ user: userId })
+          .sort({ playedAt: -1 })
+          .limit(30)
+          .populate('song', 'title artist youtubeId sourceType')
+      : [],
+    userId
+      ? Favorite.find({ user: userId })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .populate('song', 'title artist youtubeId sourceType')
+      : [],
+    userId ? User.findById(userId).select('librarySongs').lean() : null,
+    Song.find({ sourceType: EXTERNAL_SOURCE_TYPES, visibility: 'global' })
+      .sort({ playCount: -1, createdAt: -1 })
+      .limit(30)
+      .populate('sharedBy', 'name avatar')
+      .populate('uploadedBy', 'name avatar'),
+    Song.find({ sourceType: UPLOADED_SOURCE_TYPES, visibility: 'global' })
+      .sort({ createdAt: -1 })
+      .limit(12)
+      .select('title artist')
+      .lean(),
+  ])
+
+  const libraryIds = (userDoc?.librarySongs || []).slice(0, 25)
+  const libraryDocs =
+    libraryIds.length > 0
+      ? await Song.find({ _id: { $in: libraryIds } }).select('title artist youtubeId').lean()
+      : []
+
+  return { historyRows, favoriteRows, libraryDocs, communityTrendingDocs, recentUploadsDocs }
 }
 
 export async function generateEchoMix({
@@ -346,8 +474,14 @@ export async function generateEchoMix({
   const cleanSeedArtist = String(seedArtist || '').trim()
   const moodSpec = MOOD_SPECS[cleanMood] || null
 
+  const seenEntry = recentMixSeenCache.get(uidStr)
+  const seenRecentIds =
+    refresh && seenEntry && Date.now() - seenEntry.at < MIX_POOL_TTL_MS
+      ? Array.from(seenEntry.ids)
+      : []
+
   const excludeYtSet = new Set(
-    [excludeYoutubeId, ...(Array.isArray(excludeIds) ? excludeIds : [])].filter(Boolean),
+    [excludeYoutubeId, ...(Array.isArray(excludeIds) ? excludeIds : []), ...seenRecentIds].filter(Boolean),
   )
   const excludeFpSet = new Set()
   if (cleanSeedTitle) {
@@ -362,13 +496,9 @@ export async function generateEchoMix({
         ? `${uidStr}:seed:${cleanSeedTitle.toLowerCase()}:${cleanSeedArtist.toLowerCase()}`
         : `${uidStr}:home`
 
+  // Only reuse cache when NOT explicitly refreshing; Refresh always generates a fresh rotated query mix
   const cachedPool = echoMixPoolCache.get(cacheKey)
-  const canReuseCachedPool =
-    cachedPool &&
-    cachedPool.expiresAt > Date.now() &&
-    cachedPool.generationCount < 3
-
-  if (canReuseCachedPool && !refresh) {
+  if (!refresh && cachedPool && cachedPool.expiresAt > Date.now()) {
     const freshBatch = interleaveDiverseMix({
       pools: cachedPool.pools,
       limit: safeLimit,
@@ -376,67 +506,18 @@ export async function generateEchoMix({
       excludeFingerprints: excludeFpSet,
     })
     if (freshBatch.length >= Math.min(4, safeLimit)) {
-      return {
-        tracks: freshBatch,
-        seeds: cachedPool.seeds,
-        basedOn: cachedPool.basedOn,
-      }
+      recordSeenMixIds(uidStr, freshBatch)
+      return { tracks: freshBatch, seeds: cachedPool.seeds, basedOn: cachedPool.basedOn }
     }
   }
 
-  if (canReuseCachedPool && refresh) {
-    const nextGen = cachedPool.generationCount + 1
-    // Rotate pool heads so Refresh Mix delivers a genuinely new track ordering while keeping cache hits
-    const rotatedPools = Object.fromEntries(
-      Object.entries(cachedPool.pools).map(([k, list]) => [
-        k,
-        pickRandomDistinct(list, list.length, nextGen * 97 + k.length),
-      ]),
-    )
-    const unseenBatch = interleaveDiverseMix({
-      pools: rotatedPools,
-      limit: safeLimit,
-      excludeYoutubeIds: excludeYtSet,
-      excludeFingerprints: excludeFpSet,
-    })
-    if (unseenBatch.length >= Math.min(safeLimit, 6)) {
-      cachedPool.generationCount = nextGen
-      cachedPool.pools = rotatedPools
-      return {
-        tracks: unseenBatch,
-        seeds: cachedPool.seeds,
-        basedOn: cachedPool.basedOn,
-      }
-    }
-  }
-
-  // Gather multi-signal user taste profile from MongoDB in parallel
-  const [historyRows, favoriteRows, userDoc, communityTrendingDocs] = await Promise.all([
-    userId
-      ? ListeningHistory.find({ user: userId })
-          .sort({ playedAt: -1 })
-          .limit(30)
-          .populate('song', 'title artist youtubeId sourceType')
-      : [],
-    userId
-      ? Favorite.find({ user: userId })
-          .sort({ createdAt: -1 })
-          .limit(20)
-          .populate('song', 'title artist youtubeId sourceType')
-      : [],
-    userId ? User.findById(userId).select('librarySongs').lean() : null,
-    Song.find({ sourceType: EXTERNAL_SOURCE_TYPES, visibility: 'global' })
-      .sort({ playCount: -1, createdAt: -1 })
-      .limit(30)
-      .populate('sharedBy', 'name avatar')
-      .populate('uploadedBy', 'name avatar'),
-  ])
-
-  const libraryIds = (userDoc?.librarySongs || []).slice(0, 25)
-  const libraryDocs =
-    libraryIds.length > 0
-      ? await Song.find({ _id: { $in: libraryIds } }).select('title artist youtubeId').lean()
-      : []
+  const {
+    historyRows,
+    favoriteRows,
+    libraryDocs,
+    communityTrendingDocs,
+    recentUploadsDocs,
+  } = await gatherUserTasteSignals(userId)
 
   const artistScores = new Map()
   const collectedTitles = []
@@ -460,24 +541,29 @@ export async function generateEchoMix({
   }
   historyRows.forEach((row, idx) => {
     if (!row?.song) return
-    // Extra boost for most recently played (idx < 5)
     bumpArtist(row.song.artist, idx < 5 ? 3.5 : 2)
     if (row.song.title) collectedTitles.push(row.song.title)
     if (row.song.youtubeId && !excludeYoutubeId && idx === 0) {
       excludeFpSet.add(normalizeSongFingerprint(row.song.title, row.song.artist))
     }
   })
+  // Blend Recent Uploads artist/genre signals
+  for (const doc of recentUploadsDocs) {
+    bumpArtist(doc.artist, 1)
+    if (doc.title) collectedTitles.push(doc.title)
+  }
 
   const preferredArtists = Array.from(artistScores.entries())
     .sort((a, b) => b[1] - a[1])
     .map(([name]) => name)
 
-  const similarArtists = getSimilarArtistsForList(preferredArtists, communityTrendingDocs)
+  const similarArtists = getMultiHopSimilarArtists(preferredArtists, communityTrendingDocs, 14)
   const genres = inferGenres({ artists: preferredArtists, titles: collectedTitles })
 
-  const seedNum = (cachedPool?.generationCount || 0) + (refresh ? Date.now() % 997 : 1)
-  const pickedPreferred = pickRandomDistinct(preferredArtists.slice(0, 6), 2, seedNum + 3)
-  const pickedSimilar = pickRandomDistinct(similarArtists.slice(0, 8), 2, seedNum + 11)
+  const nextGen = (cachedPool?.generationCount || 0) + 1
+  const seedNum = refresh ? Date.now() + nextGen * 131 : hashSeed(`${uidStr}:${new Date().toISOString().slice(0, 10)}`)
+  const pickedPreferred = pickRandomDistinct(preferredArtists.slice(0, 8), 2, seedNum + 3)
+  const pickedSimilar = pickRandomDistinct(similarArtists, 3, seedNum + 11)
   const genrePoolQueries = genres.flatMap((g) => GENRE_QUERIES[g] || [])
   const pickedGenreQuery = pickRandomDistinct(genrePoolQueries, 1, seedNum + 19)[0] || GENRE_QUERIES.pop[0]
   const pickedExploreQuery = pickRandomDistinct(EXPLORATION_QUERIES, 1, seedNum + 29)[0]
@@ -503,15 +589,15 @@ export async function generateEchoMix({
     ])
     rawBuckets = { preferred: m1, similar: m2, genre: [], explore: exp }
   } else {
-    const prefQueries = pickedPreferred.map((a) => `${a} official music video`)
+    const prefSuffix = refresh && nextGen % 2 === 1 ? 'official audio' : 'official music video'
+    const prefQueries = pickedPreferred.map((a) => `${a} ${prefSuffix}`)
     const simQueries = pickedSimilar.map((a) => `${a} official audio`)
-    const queryPlans = [
+    const settled = await Promise.all([
       ...prefQueries.map((q) => runFilteredQuery(q, 'preferred', 10)),
       ...simQueries.map((q) => runFilteredQuery(q, 'similar', 10)),
       runFilteredQuery(pickedGenreQuery, 'genre', 10),
       runFilteredQuery(pickedExploreQuery, 'explore', 8),
-    ]
-    const settled = await Promise.all(queryPlans)
+    ])
     rawBuckets = { preferred: [], similar: [], genre: [], explore: [] }
     for (const batch of settled) {
       for (const item of batch) {
@@ -520,7 +606,6 @@ export async function generateEchoMix({
     }
   }
 
-  // Bucket D: Global Community Trending YouTube Songs from DB (weighted + clean)
   const communityCandidates = (communityTrendingDocs || [])
     .map((doc) => {
       const s = serializeSong(doc)
@@ -567,7 +652,7 @@ export async function generateEchoMix({
     ? [moodSpec.label]
     : cleanMode === 'surprise'
       ? ['Surprise Radio', ...pickedSimilar.slice(0, 2)]
-      : [...pickedPreferred.slice(0, 2), ...pickedSimilar.slice(0, 1)].filter(Boolean)
+      : [...pickedPreferred.slice(0, 2), ...pickedSimilar.slice(0, 2)].filter(Boolean)
 
   const basedOn = moodSpec
     ? `${moodSpec.label} Mood Mix`
@@ -581,18 +666,117 @@ export async function generateEchoMix({
   }
   echoMixPoolCache.set(cacheKey, {
     expiresAt: Date.now() + MIX_POOL_TTL_MS,
-    generationCount: 0,
+    generationCount: nextGen,
     pools,
     seeds,
     basedOn,
   })
 
-  const tracks = interleaveDiverseMix({
+  // First try excluding all recently served IDs; if user refreshed through entire pool, fall back to only excluding excludeYoutubeId
+  let tracks = interleaveDiverseMix({
     pools,
     limit: safeLimit,
     excludeYoutubeIds: excludeYtSet,
     excludeFingerprints: excludeFpSet,
   })
+  if (tracks.length < Math.min(4, safeLimit) && seenRecentIds.length > 0) {
+    tracks = interleaveDiverseMix({
+      pools,
+      limit: safeLimit,
+      excludeYoutubeIds: new Set(excludeYoutubeId ? [excludeYoutubeId] : []),
+      excludeFingerprints: excludeFpSet,
+    })
+  }
 
+  recordSeenMixIds(uidStr, tracks)
   return { tracks, seeds, basedOn }
+}
+
+export async function generateDailyMixes({
+  userId,
+  dateKey = new Date().toISOString().slice(0, 10),
+  searchYoutube,
+} = {}) {
+  const uidStr = userId?.toString() || 'anon'
+  const cacheKey = `${uidStr}:${dateKey}`
+  const cached = dailyMixCache.get(cacheKey)
+  if (cached) {
+    return { dateKey, mixes: cached }
+  }
+
+  const { historyRows, favoriteRows, libraryDocs } = await gatherUserTasteSignals(userId)
+  const userArtists = []
+  const seen = new Set()
+  for (const src of [
+    ...favoriteRows.map((r) => r?.song?.artist),
+    ...libraryDocs.map((d) => d?.artist),
+    ...historyRows.map((r) => r?.song?.artist),
+  ]) {
+    const clean = String(src || '').trim()
+    if (!isUsableArtist(clean) || seen.has(clean.toLowerCase())) continue
+    seen.add(clean.toLowerCase())
+    userArtists.push(clean)
+  }
+
+  const userSimilar = getMultiHopSimilarArtists(userArtists, [], 12)
+  const daySeed = hashSeed(`${uidStr}:${dateKey}`)
+
+  const mixes = await Promise.all(
+    DAILY_MIX_THEMES.map(async (spec, idx) => {
+      const mixSeed = daySeed + idx * 71
+      const poolArtists =
+        idx === 0 && userArtists.length > 0
+          ? Array.from(new Set([...userArtists.slice(0, 2), ...userSimilar, ...spec.defaultArtists]))
+          : spec.defaultArtists
+      const chosenArtist = pickRandomDistinct(poolArtists, 1, mixSeed)[0]
+      const secondaryArtist = pickRandomDistinct(poolArtists.filter((a) => a !== chosenArtist), 1, mixSeed + 17)[0]
+      const query = chosenArtist ? `${chosenArtist} official audio` : spec.fallbackQueries[0]
+      const altQuery = secondaryArtist
+        ? `${secondaryArtist} official music video`
+        : spec.fallbackQueries[1] || spec.fallbackQueries[0]
+
+      const [resA, resB] = await Promise.all([
+        searchYoutube({ query, limit: 8 }).catch(() => []),
+        searchYoutube({ query: altQuery, limit: 6 }).catch(() => []),
+      ])
+
+      const combined = [...(resA || []), ...(resB || [])].filter((item) => !isJunkRecommendation(item))
+      const tracks = []
+      const usedYt = new Set()
+      const usedFp = new Set()
+      for (const item of combined) {
+        if (!item?.youtubeId || usedYt.has(item.youtubeId)) continue
+        const fp = normalizeSongFingerprint(item.title, item.artist)
+        if (fp && usedFp.has(fp)) continue
+        usedYt.add(item.youtubeId)
+        if (fp) usedFp.add(fp)
+        const { rawTitle, ...cleanTrack } = item
+        tracks.push(cleanTrack)
+        if (tracks.length >= 10) break
+      }
+
+      const headlineArtists = [chosenArtist, secondaryArtist].filter(Boolean).slice(0, 2)
+      return {
+        id: `daily-${spec.id}-${dateKey}`,
+        name: spec.name,
+        theme: spec.theme,
+        subtitle: headlineArtists.length > 0 ? `${headlineArtists.join(' · ')} & more` : spec.subtitle,
+        accent: spec.accent,
+        artwork: tracks[0]?.thumbnail || '',
+        dateKey,
+        tracks,
+      }
+    }),
+  )
+
+  const populatedMixes = mixes.filter((m) => m.tracks.length > 0)
+  if (dailyMixCache.size >= DAILY_MIX_MAX_ENTRIES) {
+    const oldestKey = dailyMixCache.keys().next().value
+    if (oldestKey !== undefined) dailyMixCache.delete(oldestKey)
+  }
+  if (populatedMixes.length > 0) {
+    dailyMixCache.set(cacheKey, populatedMixes)
+  }
+
+  return { dateKey, mixes: populatedMixes }
 }

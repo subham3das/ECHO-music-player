@@ -27,6 +27,11 @@ export async function getEchoMix(params = {}) {
   return response.data.data
 }
 
+export async function getDailyMixes() {
+  const response = await api.get('/youtube/daily-mixes')
+  return response.data.data
+}
+
 export async function saveYoutubeTrack(payload) {
   const body = {
     ...(payload.url || payload.youtubeUrl

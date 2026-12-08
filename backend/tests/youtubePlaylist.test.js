@@ -701,6 +701,16 @@ describe('Echo YouTube Playlist Import & Unified Library', () => {
     assert.equal(exclRes.status, 200)
     assert.equal(exclBody.data.tracks.some((t) => t.youtubeId === '7wtfhZwyrcc'), false)
 
+    // Daily Mixes endpoint generates themed daily mixes
+    const dailyRes = await fetch(`${baseUrl}/youtube/daily-mixes`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    })
+    const dailyBody = await dailyRes.json()
+    assert.equal(dailyRes.status, 200)
+    assert.ok(Array.isArray(dailyBody.data.mixes))
+    assert.ok(dailyBody.data.mixes.length >= 1)
+    assert.ok(dailyBody.data.mixes[0].theme)
+
     // Mood Mix & Surprise mode also resolve dynamic YouTube recommendations cleanly
     const moodRes = await fetch(`${baseUrl}/youtube/echo-mix?mood=chill&limit=4`, {
       headers: { Authorization: `Bearer ${ownerToken}` },

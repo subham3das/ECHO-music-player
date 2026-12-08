@@ -32,7 +32,7 @@ export function Modal({
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center p-2.5 sm:items-center sm:p-4"
+          className="fixed inset-0 z-[80] flex items-end justify-center p-2.5 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby={title ? 'echo-modal-title' : undefined}

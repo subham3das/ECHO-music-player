@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { NativeShellBridge } from '../components/common/NativeShellBridge'
-import { Loader } from '../components/ui'
+import { AuthSuspenseLoader } from '../components/ui/AuthSuspenseLoader'
 import { ROUTES } from '../constants/routes'
 import { AuthenticatedLayout } from '../layouts/AuthenticatedLayout'
 import { ProtectedRoute } from './ProtectedRoute'
@@ -33,31 +33,43 @@ export function AppRoutes() {
   return (
     <BrowserRouter>
       <NativeShellBridge />
-      <Suspense fallback={<Loader fullScreen size="lg" label="Loading Echo..." />}>
-        <Routes>
-          <Route path={ROUTES.LOGIN} element={<Login />} />
-          <Route path={ROUTES.REGISTER} element={<Register />} />
+      <Routes>
+        <Route
+          path={ROUTES.LOGIN}
+          element={
+            <Suspense fallback={<AuthSuspenseLoader />}>
+              <Login />
+            </Suspense>
+          }
+        />
+        <Route
+          path={ROUTES.REGISTER}
+          element={
+            <Suspense fallback={<AuthSuspenseLoader />}>
+              <Register />
+            </Suspense>
+          }
+        />
 
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AuthenticatedLayout />}>
-              <Route path={ROUTES.HOME} element={<Home />} />
-              <Route path={ROUTES.LIBRARY} element={<Library />} />
-              <Route path={ROUTES.BROWSE} element={<Browse />} />
-              <Route path={`${ROUTES.SONG_DETAIL}/:id`} element={<SongDetails />} />
-              <Route path={ROUTES.UPLOAD} element={<Upload />} />
-              <Route path={ROUTES.FAVORITES} element={<Favorites />} />
-              <Route path={ROUTES.PLAYLISTS} element={<Playlists />} />
-              <Route path={`${ROUTES.PLAYLISTS}/:id`} element={<PlaylistDetail />} />
-              <Route path={ROUTES.YOUTUBE} element={<YouTube />} />
-              <Route path={ROUTES.LEADERBOARD} element={<Leaderboard />} />
-              <Route path={`${ROUTES.UPLOADERS}/:userId`} element={<UploaderProfile />} />
-              <Route path={ROUTES.SETTINGS} element={<Settings />} />
-            </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AuthenticatedLayout />}>
+            <Route path={ROUTES.HOME} element={<Home />} />
+            <Route path={ROUTES.LIBRARY} element={<Library />} />
+            <Route path={ROUTES.BROWSE} element={<Browse />} />
+            <Route path={`${ROUTES.SONG_DETAIL}/:id`} element={<SongDetails />} />
+            <Route path={ROUTES.UPLOAD} element={<Upload />} />
+            <Route path={ROUTES.FAVORITES} element={<Favorites />} />
+            <Route path={ROUTES.PLAYLISTS} element={<Playlists />} />
+            <Route path={`${ROUTES.PLAYLISTS}/:id`} element={<PlaylistDetail />} />
+            <Route path={ROUTES.YOUTUBE} element={<YouTube />} />
+            <Route path={ROUTES.LEADERBOARD} element={<Leaderboard />} />
+            <Route path={`${ROUTES.UPLOADERS}/:userId`} element={<UploaderProfile />} />
+            <Route path={ROUTES.SETTINGS} element={<Settings />} />
           </Route>
+        </Route>
 
-          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-        </Routes>
-      </Suspense>
+        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+      </Routes>
     </BrowserRouter>
   )
 }

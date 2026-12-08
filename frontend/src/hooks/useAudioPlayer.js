@@ -131,14 +131,16 @@ export function useAudioPlayer() {
       if (!store.currentTrack || store.currentTrack.type !== 'audio') return
       if (status.trackId && activeId !== status.trackId) return
 
-      nativeReportedPlayingRef.current = Boolean(status.isPlaying)
+      const recentlyToggled = Date.now() - (store.lastPlayToggleAt || 0) < 900
+      const resolvedPlaying = recentlyToggled ? store.isPlaying : Boolean(status.isPlaying)
+      nativeReportedPlayingRef.current = resolvedPlaying
       store.setProgress({
         currentTime: Number(status.currentTime) || 0,
         ...(Number(status.duration) > 0 ? { duration: Number(status.duration) } : {}),
       })
       store.setPlaybackStatus({
         isBuffering: Boolean(status.isBuffering),
-        isPlaying: Boolean(status.isPlaying),
+        isPlaying: resolvedPlaying,
         error: status.error || null,
       })
 

@@ -157,7 +157,7 @@ export function Queue() {
     <AnimatePresence>
       {isQueueOpen && (
         <div
-          className="fixed inset-0 z-[60] flex justify-end"
+          className="fixed inset-0 z-[65] flex justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="Playback queue"

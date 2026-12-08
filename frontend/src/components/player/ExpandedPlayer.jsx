@@ -5,12 +5,14 @@ import {
   ExternalLink,
   Info,
   ListMusic,
+  ListPlus,
   MoreHorizontal,
   Pause,
   Play,
   Plus,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -29,8 +31,10 @@ import { saveEchoMixTrackToEcho } from '../../utils/autoMix.js'
 import { useDynamicArtworkColor } from '../../utils/artworkColor.js'
 import { cn } from '../../utils/cn'
 import { isMongoObjectId } from '../../utils/mongoId.js'
+import { shareTrack } from '../../utils/trackShare.js'
 import { FavoriteButton } from '../common/FavoriteButton'
 import { LibraryButton } from '../common/LibraryButton'
+import { AddToPlaylistModal } from '../playlist/AddToPlaylistModal'
 import { Button, ErrorMessage } from '../ui'
 import { LivingArtworkStage } from './LivingArtworkStage'
 import { SeekBar } from './SeekBar'
@@ -63,9 +67,11 @@ export function ExpandedPlayer() {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [sleepModalOpen, setSleepModalOpen] = useState(false)
+  const [playlistTrack, setPlaylistTrack] = useState(null)
   const [savingToEcho, setSavingToEcho] = useState(false)
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const containerRef = useRef(null)
+  const menuRef = useRef(null)
   const swipeStartYRef = useRef(null)
   const pointerRef = useRef({ x: 0, y: 0 })
 
@@ -94,6 +100,32 @@ export function ExpandedPlayer() {
       setSavingToEcho(false)
     }
   }
+
+  const handleOpenAddToPlaylist = async () => {
+    if (!currentTrack) return
+    setMenuOpen(false)
+    try {
+      if (!isMongoObjectId(trackId) && currentTrack.youtubeId) {
+        const saved = await saveEchoMixTrackToEcho(currentTrack)
+        if (saved) {
+          setPlaylistTrack(saved)
+          return
+        }
+      }
+      setPlaylistTrack(currentTrack)
+    } catch {
+      toast.error('Playlist unavailable', 'Could not prepare track for playlist.')
+    }
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const handleOutside = (e) => {
+      if (!menuRef.current?.contains(e.target)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [menuOpen])
 
   useEffect(() => {
     if (!isExpanded || !currentTrack) return undefined
@@ -152,10 +184,10 @@ export function ExpandedPlayer() {
       {isExpanded && currentTrack && (
         <motion.div
           ref={containerRef}
-          initial={{ y: '100%' }}
-          animate={{ y: dragOffsetY }}
-          exit={{ y: '100%' }}
-          transition={dragOffsetY > 0 ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 32 }}
+          initial={{ opacity: 0, y: 36 }}
+          animate={{ opacity: 1, y: dragOffsetY }}
+          exit={{ opacity: 0, y: 24 }}
+          transition={dragOffsetY > 0 ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -165,7 +197,7 @@ export function ExpandedPlayer() {
           aria-modal="true"
           aria-label="Expanded audio player"
           className={cn(
-            'fixed inset-x-0 top-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-0 z-[51] flex flex-col justify-between overflow-y-auto overflow-x-hidden overscroll-none px-5 pt-2.5 pb-4 sm:px-6 sm:pt-4 sm:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            'fixed inset-x-0 top-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] md:inset-0 z-[52] flex flex-col justify-between overflow-y-auto overflow-x-hidden overscroll-none px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4 sm:px-8 sm:pt-5 sm:pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             isYoutube ? 'bg-transparent' : 'bg-echo-bg',
           )}
         >
@@ -208,27 +240,30 @@ export function ExpandedPlayer() {
             </div>
           )}
           <div className="relative z-10 mx-auto mb-1 h-1 w-10 shrink-0 rounded-full bg-white/25 md:hidden" />
-          <div className="relative z-10 mx-auto flex w-full max-w-md items-center justify-between">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setMenuOpen(false)
-                setExpanded(false)
-              }}
-              aria-label="Collapse player"
-              className={cn(
-                isYoutube
-                  ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
-                  : 'text-echo-text',
-              )}
-            >
-              <ChevronDown className="h-6 w-6" />
-            </Button>
+          <div className="relative z-20 mx-auto grid w-full max-w-lg grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div className="flex justify-start">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  setMenuOpen(false)
+                  setExpanded(false)
+                }}
+                aria-label="Collapse player"
+                className={cn(
+                  'touch-manipulation',
+                  isYoutube
+                    ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
+                    : 'text-echo-text',
+                )}
+              >
+                <ChevronDown className="h-6 w-6" />
+              </Button>
+            </div>
 
             <span
               className={cn(
-                'text-sm font-semibold tracking-tight',
+                'text-center text-sm font-semibold tracking-tight',
                 isYoutube
                   ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]'
                   : 'text-echo-text',
@@ -237,7 +272,7 @@ export function ExpandedPlayer() {
               Now Playing
             </span>
 
-            <div className="flex items-center gap-1.5">
+            <div ref={menuRef} className="relative flex items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -246,7 +281,7 @@ export function ExpandedPlayer() {
                 }}
                 aria-label="Sleep timer"
                 className={cn(
-                  'flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors',
+                  'flex h-9 touch-manipulation cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-transform active:scale-95',
                   sleepMode
                     ? 'bg-echo-primary text-white shadow-sm'
                     : isYoutube
@@ -258,7 +293,7 @@ export function ExpandedPlayer() {
                 {sleepMode === 'duration' && (
                   <span className="tabular-nums">{formatSleepCountdown(sleepRemainingMs)}</span>
                 )}
-                {sleepMode === 'end_of_song' && <span>End of track</span>}
+                {sleepMode === 'end_of_song' && <span className="hidden sm:inline">End</span>}
               </button>
 
               <Button
@@ -267,6 +302,7 @@ export function ExpandedPlayer() {
                 onClick={() => setMenuOpen((prev) => !prev)}
                 aria-label="Track options"
                 className={cn(
+                  'touch-manipulation',
                   isYoutube
                     ? 'rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-white'
                     : 'text-echo-text',
@@ -274,125 +310,9 @@ export function ExpandedPlayer() {
               >
                 <MoreHorizontal className="h-5 w-5" />
               </Button>
-            </div>
-          </div>
-
-          <div className="relative z-10 mx-auto my-auto flex w-full max-w-md flex-col items-center gap-4 py-1 sm:gap-5 sm:py-2">
-            <LivingArtworkStage
-              track={currentTrack}
-              palette={palette}
-              isPlaying={isPlaying}
-              isBuffering={isBuffering}
-              isYoutube={isYoutube}
-              isActive={isExpanded}
-              pointerRef={pointerRef}
-            />
-
-            <div className="relative flex w-full items-start justify-between gap-2 pt-1">
-              <div className="flex shrink-0 items-center">
-                <FavoriteButton
-                  track={currentTrack}
-                  size="lg"
-                  className={isYoutube ? 'bg-black/35 text-white hover:bg-black/55' : ''}
-                />
-              </div>
-
-              <div className="min-w-0 flex-1 text-center">
-                <span
-                  className={cn(
-                    'mb-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
-                    isYoutube
-                      ? 'border border-white/20 bg-black/55 text-white shadow-sm'
-                      : 'bg-echo-secondary/15 text-echo-secondary',
-                  )}
-                >
-                  {isYoutube ? '▶ YouTube' : '🎵 Echo'}
-                </span>
-                <h2
-                  className={cn(
-                    'truncate text-[22px] sm:text-2xl font-bold tracking-tight',
-                    isYoutube
-                      ? 'text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]'
-                      : 'text-echo-text',
-                  )}
-                >
-                  {currentTrack.title}
-                </h2>
-                <p
-                  className={cn(
-                    'mt-1 truncate text-sm',
-                    isYoutube
-                      ? 'font-medium text-white/95 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]'
-                      : 'text-echo-muted',
-                  )}
-                >
-                  {currentTrack.artist || 'Unknown Artist'}
-                </p>
-                {isYoutube ? (
-                  <div className="mt-1 flex flex-col items-center gap-1.5">
-                    <p className="inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
-                      {currentTrack.sharedBy?.name
-                        ? `Shared by ${currentTrack.sharedBy.name} · `
-                        : ''}
-                      {isUnsavedMixTrack ? 'Auto Mix · ' : ''}
-                      Foreground playback
-                    </p>
-                    {isUnsavedMixTrack && (
-                      <button
-                        type="button"
-                        disabled={savingToEcho}
-                        onClick={handleSaveToEcho}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-echo-primary px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition-transform active:scale-95 hover:opacity-95 disabled:opacity-60"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>{savingToEcho ? 'Adding...' : 'Add to Echo'}</span>
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  currentTrack.uploadedBy?.name && (
-                    <p className="mt-0.5 truncate text-[11px] text-echo-muted/80">
-                      Uploaded to Echo by{' '}
-                      {uploaderId ? (
-                        <Link
-                          to={`${ROUTES.UPLOADERS}/${uploaderId}`}
-                          onClick={() => setExpanded(false)}
-                          className="font-medium text-echo-text/90 hover:underline"
-                        >
-                          {currentTrack.uploadedBy.name}
-                        </Link>
-                      ) : (
-                        currentTrack.uploadedBy.name
-                      )}
-                    </p>
-                  )
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-0.5">
-                <LibraryButton track={currentTrack} size="lg" />
-                <button
-                  type="button"
-                  onClick={toggleQueueOpen}
-                  aria-label="Open queue"
-                  className={cn(
-                    'relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
-                    isYoutube
-                      ? 'bg-black/35 text-white hover:bg-black/55'
-                      : 'text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
-                  )}
-                >
-                  <ListMusic className="h-5 w-5" />
-                  {queueCount > 0 && (
-                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] px-1 text-[10px] font-bold text-[var(--echo-player-cta-text)]">
-                      {queueCount}
-                    </span>
-                  )}
-                </button>
-              </div>
 
               {menuOpen && (
-                <div className="absolute right-0 top-11 z-20 w-56 rounded-2xl border border-echo-border bg-echo-surface p-2 shadow-xl shadow-black/15 dark:shadow-black/55">
+                <div className="absolute right-0 top-11 z-40 w-56 rounded-2xl border border-echo-border bg-echo-surface p-2 shadow-2xl shadow-black/25 dark:shadow-black/65">
                   <div className="flex items-center gap-2 rounded-xl px-2.5 py-2">
                     <button
                       type="button"
@@ -417,6 +337,25 @@ export function ExpandedPlayer() {
                       className="h-1 flex-1 cursor-pointer accent-[var(--echo-wave-active)]"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddToPlaylist}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-echo-text hover:bg-[var(--echo-hover)]"
+                  >
+                    <ListPlus className="h-3.5 w-3.5 text-echo-primary" />
+                    <span>Add to playlist</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      shareTrack(currentTrack, toast)
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-echo-text hover:bg-[var(--echo-hover)]"
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-echo-secondary" />
+                    <span>Share song</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -501,19 +440,167 @@ export function ExpandedPlayer() {
                 </div>
               )}
             </div>
+          </div>
 
-            <ErrorMessage message={error} className="w-full" />
-
-            <SeekBar
-              variant="waveform"
-              trackId={trackId}
-              currentTime={currentTime}
-              duration={duration}
-              highContrast={isYoutube}
-              onSeek={seek}
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-lg flex-col items-center gap-4 py-2 sm:gap-5">
+            <LivingArtworkStage
+              track={currentTrack}
+              palette={palette}
+              isPlaying={isPlaying}
+              isBuffering={isBuffering}
+              isYoutube={isYoutube}
+              isActive={isExpanded}
+              pointerRef={pointerRef}
             />
 
-            <div className="flex w-full items-center justify-between px-1 pt-1">
+            <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+              <div className="w-full min-w-0 px-2">
+                <span
+                  className={cn(
+                    'mb-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
+                    isYoutube
+                      ? 'border border-white/20 bg-black/55 text-white shadow-sm'
+                      : 'bg-echo-secondary/15 text-echo-secondary',
+                  )}
+                >
+                  {isYoutube ? '▶ YouTube' : '🎵 Echo'}
+                </span>
+                <h2
+                  className={cn(
+                    'truncate text-[22px] sm:text-2xl font-bold tracking-tight',
+                    isYoutube
+                      ? 'text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]'
+                      : 'text-echo-text',
+                  )}
+                >
+                  {currentTrack.title}
+                </h2>
+                <p
+                  className={cn(
+                    'mt-1 truncate text-sm',
+                    isYoutube
+                      ? 'font-medium text-white/95 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]'
+                      : 'text-echo-muted',
+                  )}
+                >
+                  {currentTrack.artist || 'Unknown Artist'}
+                </p>
+                {isYoutube ? (
+                  <div className="mt-1.5 flex flex-col items-center gap-1.5">
+                    <p className="inline-block rounded-full bg-black/50 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
+                      {currentTrack.sharedBy?.name
+                        ? `Shared by ${currentTrack.sharedBy.name} · `
+                        : ''}
+                      {isUnsavedMixTrack ? 'Auto Mix · ' : ''}
+                      Foreground playback
+                    </p>
+                    {isUnsavedMixTrack && (
+                      <button
+                        type="button"
+                        disabled={savingToEcho}
+                        onClick={handleSaveToEcho}
+                        className="inline-flex touch-manipulation cursor-pointer items-center gap-1 rounded-full bg-echo-primary px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition-transform active:scale-95 hover:opacity-95 disabled:opacity-60"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{savingToEcho ? 'Adding...' : 'Add to Echo'}</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  currentTrack.uploadedBy?.name && (
+                    <p className="mt-1 truncate text-[11px] text-echo-muted/80">
+                      Uploaded to Echo by{' '}
+                      {uploaderId ? (
+                        <Link
+                          to={`${ROUTES.UPLOADERS}/${uploaderId}`}
+                          onClick={() => setExpanded(false)}
+                          className="font-medium text-echo-text/90 hover:underline"
+                        >
+                          {currentTrack.uploadedBy.name}
+                        </Link>
+                      ) : (
+                        currentTrack.uploadedBy.name
+                      )}
+                    </p>
+                  )
+                )}
+              </div>
+
+              <div className="mx-auto grid w-full max-w-xs grid-cols-5 items-center justify-items-center gap-1 pt-0.5">
+                <FavoriteButton
+                  track={currentTrack}
+                  size="lg"
+                  className={isYoutube ? 'bg-black/35 text-white hover:bg-black/55' : ''}
+                />
+                <LibraryButton
+                  track={currentTrack}
+                  size="lg"
+                  className={isYoutube ? 'bg-black/35 text-white hover:bg-black/55' : ''}
+                />
+                <button
+                  type="button"
+                  onClick={handleOpenAddToPlaylist}
+                  aria-label="Add to playlist"
+                  title="Add to playlist"
+                  className={cn(
+                    'flex h-10 w-10 touch-manipulation cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90',
+                    isYoutube
+                      ? 'bg-black/35 text-white hover:bg-black/55'
+                      : 'text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
+                  )}
+                >
+                  <ListPlus className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleQueueOpen}
+                  aria-label="Open queue"
+                  title="Play queue"
+                  className={cn(
+                    'relative flex h-10 w-10 touch-manipulation cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90',
+                    isYoutube
+                      ? 'bg-black/35 text-white hover:bg-black/55'
+                      : 'text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
+                  )}
+                >
+                  <ListMusic className="h-5 w-5" />
+                  {queueCount > 0 && (
+                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--echo-player-cta-bg)] px-1 text-[10px] font-bold text-[var(--echo-player-cta-text)]">
+                      {queueCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shareTrack(currentTrack, toast)}
+                  aria-label="Share song"
+                  title="Share"
+                  className={cn(
+                    'flex h-10 w-10 touch-manipulation cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90',
+                    isYoutube
+                      ? 'bg-black/35 text-white hover:bg-black/55'
+                      : 'text-echo-muted hover:bg-[var(--echo-hover)] hover:text-echo-text',
+                  )}
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <ErrorMessage message={error} className="w-full max-w-md" />
+
+            <div className="w-full max-w-md">
+              <SeekBar
+                variant="waveform"
+                trackId={trackId}
+                currentTime={currentTime}
+                duration={duration}
+                highContrast={isYoutube}
+                onSeek={seek}
+              />
+            </div>
+
+            <div className="mx-auto flex w-full max-w-sm items-center justify-between pt-1">
               <Button
                 variant="ghost"
                 size="icon"
@@ -642,6 +729,11 @@ export function ExpandedPlayer() {
         </motion.div>
       )}
       <SleepTimerModal isOpen={sleepModalOpen} onClose={() => setSleepModalOpen(false)} />
+      <AddToPlaylistModal
+        track={playlistTrack}
+        isOpen={Boolean(playlistTrack)}
+        onClose={() => setPlaylistTrack(null)}
+      />
     </AnimatePresence>
   )
 }

@@ -26,9 +26,9 @@ export function MiniPlayer() {
           initial={{ opacity: 0, y: 20, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20, scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           aria-label="Mobile mini player"
-          className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 md:hidden"
+          className="fixed inset-x-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-[45] md:hidden"
         >
           <div
             role="button"

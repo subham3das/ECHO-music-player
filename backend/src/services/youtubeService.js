@@ -4,7 +4,7 @@ import { Song } from '../models/Song.js'
 import { serializeSong } from '../utils/songPresenter.js'
 import { detectYoutubeUrl, extractYoutubeId } from '../utils/youtube.js'
 import { extractYoutubeMetadata } from './metadataService.js'
-import { clearEchoMixPoolCache, generateEchoMix } from './echoMixEngine.js'
+import { clearEchoMixPoolCache, generateDailyMixes, generateEchoMix } from './echoMixEngine.js'
 import { deleteUserSong } from './songService.js'
 import {
   collectByKey,
@@ -395,6 +395,14 @@ export function clearEchoMixCache() {
 export async function getEchoMixForUser(options = {}) {
   const { searcher, ...rest } = options
   return generateEchoMix({
+    ...rest,
+    searchYoutube: ({ query, limit }) => searchYoutubeTracks({ query, limit, searcher }),
+  })
+}
+
+export async function getDailyMixesForUser(options = {}) {
+  const { searcher, ...rest } = options
+  return generateDailyMixes({
     ...rest,
     searchYoutube: ({ query, limit }) => searchYoutubeTracks({ query, limit, searcher }),
   })

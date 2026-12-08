@@ -1,6 +1,7 @@
 import {
   browseYoutubePicks,
   deleteYoutubeTrackForUser,
+  getDailyMixesForUser,
   getEchoMixForUser,
   listYoutubeTracksForUser,
   saveYoutubeTrackForUser,
@@ -86,6 +87,18 @@ export const getEchoMix = asyncHandler(async (req, res) => {
   return sendResponse(res, {
     statusCode: 200,
     message: 'Echo Mix generated successfully',
+    data: result,
+  })
+})
+
+export const getDailyMixes = asyncHandler(async (req, res) => {
+  const result = await getDailyMixesForUser({
+    userId: req.user._id,
+  })
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: 'Daily mixes fetched successfully',
     data: result,
   })
 })

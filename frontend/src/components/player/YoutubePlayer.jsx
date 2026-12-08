@@ -154,15 +154,20 @@ export function YoutubePlayer() {
               const isSettling =
                 Date.now() - lastLoadAtRef.current < 2500 ||
                 Date.now() - lastSeekAtRef.current < 1500
+              const userRecentlyToggled = Date.now() - (store.lastPlayToggleAt || 0) < 1100
 
               if (event.data === BUFFERING) {
                 store.setPlaybackStatus({ isBuffering: true })
               } else if (event.data === PLAYING) {
                 const dur = event.target.getDuration?.() || store.duration
                 store.setProgress({ duration: dur })
-                store.setPlaybackStatus({ isBuffering: false, isPlaying: true, error: null })
+                if (userRecentlyToggled && !store.isPlaying) {
+                  event.target.pauseVideo?.()
+                } else {
+                  store.setPlaybackStatus({ isBuffering: false, isPlaying: true, error: null })
+                }
               } else if (event.data === PAUSED) {
-                if (!isSettling) {
+                if (!isSettling && !(userRecentlyToggled && store.isPlaying)) {
                   store.setPlaybackStatus({ isBuffering: false, isPlaying: false })
                 }
               } else if (event.data === ENDED) {
@@ -221,6 +226,10 @@ export function YoutubePlayer() {
       }
 
       if (isYtActuallyPlaying && !store.isPlaying) {
+        if (Date.now() - (store.lastPlayToggleAt || 0) < 1100) {
+          player.pauseVideo?.()
+          return
+        }
         store.setPlaybackStatus({ isPlaying: true, isBuffering: false })
       }
 
@@ -244,7 +253,6 @@ export function YoutubePlayer() {
   useEffect(() => {
     const player = ytPlayerRef.current
     if (!player || !isReadyRef.current || !isYoutubeActive) return
-    if (Date.now() - lastLoadAtRef.current < 400) return
 
     const YTState = window.YT?.PlayerState
     const ytState = player.getPlayerState?.()
@@ -349,7 +357,7 @@ export function YoutubePlayer() {
       className={cn(
         'pointer-events-none fixed overflow-hidden',
         showVideoBackdrop
-          ? 'inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] md:inset-0 z-50 bg-black opacity-100'
+          ? 'inset-x-0 top-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] md:inset-0 z-50 bg-black opacity-100'
           : 'bottom-0 right-0 z-0 h-[200px] w-[200px] opacity-[0.001]',
       )}
     >

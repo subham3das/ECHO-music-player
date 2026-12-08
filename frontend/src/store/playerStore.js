@@ -86,6 +86,7 @@ export const usePlayerStore = create()(
       error: null,
       seekTarget: 0,
       seekVersion: 0,
+      lastPlayToggleAt: 0,
 
       play: (rawTrack, queueTracks) => {
         const state = get()
@@ -122,6 +123,7 @@ export const usePlayerStore = create()(
             duration: track.duration || 0,
             isBuffering: true,
             error: null,
+            lastPlayToggleAt: Date.now(),
           })
           return
         }
@@ -136,6 +138,7 @@ export const usePlayerStore = create()(
             queue: filterQueueForSource(state.queue, activeSource, getTrackId(normalizedCurrent)),
             isPlaying: true,
             error: null,
+            lastPlayToggleAt: Date.now(),
           })
           return
         }
@@ -158,7 +161,7 @@ export const usePlayerStore = create()(
         }
       },
 
-  pause: () => set({ isPlaying: false }),
+  pause: () => set({ isPlaying: false, lastPlayToggleAt: Date.now() }),
 
   togglePlay: () => {
     const state = get()
@@ -166,7 +169,7 @@ export const usePlayerStore = create()(
       if (state.queue.length > 0) state.play()
       return
     }
-    set({ isPlaying: !state.isPlaying })
+    set({ isPlaying: !state.isPlaying, lastPlayToggleAt: Date.now() })
   },
 
   next: () => {

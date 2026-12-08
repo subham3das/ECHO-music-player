@@ -10,6 +10,7 @@ const QUICK_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'continue', label: 'Continue', targetId: 'section-continue' },
   { id: 'echo-mix', label: 'Echo Mix', targetId: 'section-echo-mix' },
+  { id: 'daily', label: 'Daily Mixes', targetId: 'section-daily-mixes' },
   { id: 'trending', label: 'Trending', targetId: 'section-trending' },
   { id: 'community', label: 'Community', targetId: 'section-community' },
   { id: 'moods', label: 'Moods', targetId: 'section-moods' },
