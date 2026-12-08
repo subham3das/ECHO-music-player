@@ -1,13 +1,9 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { NativeShellBridge } from '../components/common/NativeShellBridge'
-import { Loader } from '../components/ui'
 import { AuthSuspenseLoader } from '../components/ui/AuthSuspenseLoader'
 import { ROUTES } from '../constants/routes'
 import { AuthenticatedLayout } from '../layouts/AuthenticatedLayout'
-import { getStoredToken } from '../services/api'
-import { useAuthStore } from '../store/authStore'
-import { isNativePlatform } from '../utils/nativeBridge'
 import { ProtectedRoute } from './ProtectedRoute'
 
 const LandingPage = lazy(() =>
@@ -39,42 +35,20 @@ const UploaderProfile = lazy(() =>
 )
 const Settings = lazy(() => import('../pages/Settings').then((m) => ({ default: m.Settings })))
 
-function RootEntry() {
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const isInitializing = useAuthStore((state) => state.isInitializing)
-  const hasStoredSession = Boolean(getStoredToken())
-
-  if (isInitializing && hasStoredSession) {
-    return <Loader fullScreen size="lg" label="Restoring session..." />
-  }
-
-  if (!isAuthenticated) {
-    if (isNativePlatform()) {
-      return <Navigate to={ROUTES.LOGIN} replace />
-    }
-    return (
-      <Suspense fallback={<AuthSuspenseLoader />}>
-        <LandingPage />
-      </Suspense>
-    )
-  }
-
-  return <AuthenticatedLayout />
-}
-
 export function AppRoutes() {
   return (
     <BrowserRouter>
       <NativeShellBridge />
       <Routes>
         <Route
-          path="/welcome"
+          path={ROUTES.PUBLIC}
           element={
             <Suspense fallback={<AuthSuspenseLoader />}>
               <LandingPage />
             </Suspense>
           }
         />
+        <Route path="/welcome" element={<Navigate to={ROUTES.PUBLIC} replace />} />
         <Route
           path="/about"
           element={
@@ -157,12 +131,9 @@ export function AppRoutes() {
           }
         />
 
-        <Route element={<RootEntry />}>
-          <Route path={ROUTES.HOME} element={<Home />} />
-        </Route>
-
         <Route element={<ProtectedRoute />}>
           <Route element={<AuthenticatedLayout />}>
+            <Route path={ROUTES.HOME} element={<Home />} />
             <Route path={ROUTES.LIBRARY} element={<Library />} />
             <Route path={ROUTES.BROWSE} element={<Browse />} />
             <Route path={`${ROUTES.SONG_DETAIL}/:id`} element={<SongDetails />} />
@@ -177,7 +148,7 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        <Route path="*" element={<Navigate to={ROUTES.PUBLIC} replace />} />
       </Routes>
     </BrowserRouter>
   )

@@ -11,7 +11,8 @@ import {
 } from 'lucide-react'
 
 export const ROUTES = {
-  HOME: '/',
+  PUBLIC: '/',
+  HOME: '/app',
   LIBRARY: '/library',
   BROWSE: '/browse',
   FAVORITES: '/favorites',

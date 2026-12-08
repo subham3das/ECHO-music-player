@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -170,6 +170,12 @@ export function LandingPage() {
   const [openFaqIdx, setOpenFaqIdx] = useState(0)
   const [lightboxItem, setLightboxItem] = useState(null)
 
+  useEffect(() => {
+    if (!window.location.hash) {
+      window.scrollTo(0, 0)
+    }
+  }, [])
+
   const activePreview =
     PREVIEW_SCREENS.find((item) => item.id === selectedPreview) || PREVIEW_SCREENS[0]
 
@@ -202,7 +208,7 @@ export function LandingPage() {
 
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
               <Link
-                to={ROUTES.LOGIN}
+                to={ROUTES.HOME}
                 className="inline-flex items-center gap-2 rounded-xl bg-echo-text px-5 py-3 text-sm font-semibold text-echo-bg transition-opacity hover:opacity-90"
               >
                 <span>Open Web App</span>
@@ -595,7 +601,7 @@ export function LandingPage() {
                 </p>
               </div>
               <Link
-                to={ROUTES.LOGIN}
+                to={ROUTES.HOME}
                 className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-echo-border bg-echo-bg py-2.5 text-xs font-semibold text-echo-text transition-colors hover:bg-[var(--echo-hover)]"
               >
                 <span>Open Web App</span>

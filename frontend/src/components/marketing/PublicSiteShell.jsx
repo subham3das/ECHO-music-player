@@ -41,13 +41,18 @@ export function PublicSiteShell({ children }) {
     }, 120)
   }
 
+  const handleLogoClick = () => {
+    setMobileMenuOpen(false)
+    if (isLandingRoute) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
   return (
     <div className="min-h-dvh bg-echo-bg text-echo-text flex flex-col">
       <header className="sticky top-0 z-40 border-b border-echo-border/80 bg-echo-bg/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link to="/" aria-label="Echo home" className="shrink-0">
-            <EchoLogo />
-          </Link>
+          <EchoLogo className="shrink-0" onClick={handleLogoClick} />
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
             {NAV_LINKS.map((item) => (
@@ -80,7 +85,7 @@ export function PublicSiteShell({ children }) {
             </Link>
 
             <Link
-              to={ROUTES.REGISTER}
+              to={ROUTES.HOME}
               className="rounded-lg border border-echo-border bg-echo-surface px-3.5 py-2 text-sm font-medium text-echo-text transition-colors hover:bg-[var(--echo-hover)]"
             >
               Open Web App
@@ -141,7 +146,7 @@ export function PublicSiteShell({ children }) {
                   Login
                 </Link>
                 <Link
-                  to={ROUTES.REGISTER}
+                  to={ROUTES.HOME}
                   onClick={() => setMobileMenuOpen(false)}
                   className="rounded-lg border border-echo-border bg-echo-surface py-2.5 text-center text-sm font-medium text-echo-text"
                 >
@@ -207,7 +212,7 @@ export function PublicSiteShell({ children }) {
                   </li>
                 ))}
                 <li>
-                  <Link to={ROUTES.LOGIN} className="transition-colors hover:text-echo-text">
+                  <Link to={ROUTES.HOME} className="transition-colors hover:text-echo-text">
                     Open Web App
                   </Link>
                 </li>

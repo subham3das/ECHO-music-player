@@ -1,8 +1,10 @@
+import { Link } from 'react-router-dom'
+import { ROUTES } from '../../constants/routes'
 import { cn } from '../../utils/cn'
 
-export function EchoLogo({ compact = false, className }) {
-  return (
-    <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
+export function EchoLogo({ compact = false, className, to = ROUTES.PUBLIC, onClick }) {
+  const inner = (
+    <>
       <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-echo-primary via-echo-secondary to-echo-highlight p-[1px] shadow-lg shadow-echo-primary/20">
         <span className="flex h-full w-full items-center justify-center rounded-[11px] bg-echo-bg">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
@@ -40,6 +42,24 @@ export function EchoLogo({ compact = false, className }) {
           Echo
         </span>
       )}
-    </div>
+    </>
+  )
+
+  if (!to) {
+    return <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>{inner}</div>
+  }
+
+  return (
+    <Link
+      to={to}
+      onClick={onClick}
+      aria-label="Echo public website"
+      className={cn(
+        'inline-flex items-center gap-2.5 select-none rounded-xl transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-echo-primary/60',
+        className,
+      )}
+    >
+      {inner}
+    </Link>
   )
 }

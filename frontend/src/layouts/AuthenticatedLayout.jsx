@@ -4,7 +4,7 @@ import { LogOut, Menu, Moon, RefreshCw, Sun, X } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Avatar, Button, EchoLogo, Loader } from '../components/ui'
 import { PlayerProvider } from '../components/player/PlayerProvider'
-import { MOBILE_PRIMARY_NAV_ITEMS, NAV_ITEMS } from '../constants/routes'
+import { MOBILE_PRIMARY_NAV_ITEMS, NAV_ITEMS, ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
 import { usePlayerStore } from '../store/playerStore.js'
 import { useThemeStore } from '../store/useThemeStore'
@@ -17,7 +17,7 @@ function NavLinks({ items, onNavigate }) {
       <NavLink
         key={item.id}
         to={item.path}
-        end={item.path === '/'}
+        end={item.path === ROUTES.HOME}
         onClick={onNavigate}
         className={({ isActive }) =>
           cn(
@@ -97,7 +97,7 @@ export function AuthenticatedLayout() {
         className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:overflow-y-auto md:border-r md:border-echo-border md:bg-echo-surface/75 md:backdrop-blur-xl"
       >
         <div className="flex h-16 items-center border-b border-echo-border px-6">
-          <EchoLogo />
+          <EchoLogo onClick={() => usePlayerStore.getState().setExpanded(false)} />
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
@@ -157,7 +157,12 @@ export function AuthenticatedLayout() {
               className="relative z-10 flex h-full w-72 flex-col border-r border-echo-border bg-echo-bg p-4 shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-echo-border pb-4">
-                <EchoLogo />
+                <EchoLogo
+                  onClick={() => {
+                    setDrawerOpen(false)
+                    usePlayerStore.getState().setExpanded(false)
+                  }}
+                />
                 <Button
                   variant="ghost"
                   size="icon"
@@ -186,7 +191,7 @@ export function AuthenticatedLayout() {
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <EchoLogo />
+            <EchoLogo onClick={() => usePlayerStore.getState().setExpanded(false)} />
           </div>
           <div className="flex items-center gap-1.5">
             <Button
@@ -256,7 +261,7 @@ export function AuthenticatedLayout() {
               <NavLink
                 key={item.id}
                 to={item.path}
-                end={item.path === '/'}
+                end={item.path === ROUTES.HOME}
                 aria-label={item.label}
                 title={item.label}
                 onClick={() => usePlayerStore.getState().setExpanded(false)}

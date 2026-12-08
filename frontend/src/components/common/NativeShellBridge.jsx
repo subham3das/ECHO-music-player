@@ -36,7 +36,12 @@ export function NativeShellBridge() {
         playerState.setExpanded(false)
         return
       }
-      if (canGoBack && location.pathname !== ROUTES.HOME && location.pathname !== ROUTES.LOGIN) {
+      if (
+        canGoBack &&
+        location.pathname !== ROUTES.PUBLIC &&
+        location.pathname !== ROUTES.HOME &&
+        location.pathname !== ROUTES.LOGIN
+      ) {
         navigate(-1)
         return
       }
