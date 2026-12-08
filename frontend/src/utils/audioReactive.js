@@ -1,8 +1,7 @@
-// Singleton Web Audio API analyser with strict real-beat onset detection (never fake random beats).
+// Singleton Web Audio API analyser tracking deep bass kicks only (never mid/vocal noise or fake beats).
 let audioCtx = null
 let analyser = null
 let freqData = null
-let prevFreqData = null
 const connectedElements = new WeakSet()
 let unlockAttached = false
 
@@ -10,8 +9,7 @@ const state = {
   bass: 0,
   energy: 0,
   beat: 0,
-  avgBass: 0.12,
-  avgFlux: 0.02,
+  avgBass: 0.16,
   lastBeatAt: 0,
   hasSignal: false,
 }
@@ -42,9 +40,8 @@ export function connectAudioAnalyser(audioEl) {
     if (!analyser) {
       analyser = audioCtx.createAnalyser()
       analyser.fftSize = 512
-      analyser.smoothingTimeConstant = 0.25
+      analyser.smoothingTimeConstant = 0.42
       freqData = new Uint8Array(analyser.frequencyBinCount)
-      prevFreqData = new Uint8Array(analyser.frequencyBinCount)
     }
     const source = audioCtx.createMediaElementSource(audioEl)
     source.connect(analyser)
@@ -57,24 +54,16 @@ export function connectAudioAnalyser(audioEl) {
 }
 
 /**
- * Pure onset/energy analysis on FFT bins in [0..255].
+ * Pure sub-bass onset/energy analysis on FFT bins in [0..255].
+ * Reacts strictly to deep bass kicks (~0-160 Hz), ignoring vocals/hi-hats.
  */
-export function analyzeSpectrumFrame(bins, prevBins, tracker, nowMs) {
+export function analyzeSpectrumFrame(bins, tracker, nowMs) {
   const len = bins.length
-  const kickWeight = bins[0] * 0.75 + (bins[1] || 0) * 1.25 + (bins[2] || 0) * 1.0
-  const rawBass = kickWeight / (3 * 255)
-
-  let fluxSum = 0
-  const beatBins = Math.min(18, len)
-  for (let i = 0; i < beatBins; i += 1) {
-    const diff = bins[i] - (prevBins[i] || 0)
-    if (diff > 0) fluxSum += diff
-    prevBins[i] = bins[i]
-  }
-  const flux = fluxSum / (beatBins * 255)
+  const subWeight = (bins[0] || 0) * 1.15 + (bins[1] || 0) * 1.35 + (bins[2] || 0) * 0.5
+  const rawBass = subWeight / (3 * 255)
 
   let energySum = 0
-  const energyBins = Math.min(48, len)
+  const energyBins = Math.min(32, len)
   for (let i = 0; i < energyBins; i += 1) energySum += bins[i]
   const rawEnergy = energySum / (energyBins * 255)
 
@@ -82,19 +71,15 @@ export function analyzeSpectrumFrame(bins, prevBins, tracker, nowMs) {
   if (rawEnergy > 0.002) {
     tracker.hasSignal = true
     const bassDelta = rawBass - tracker.avgBass
-    tracker.avgBass = tracker.avgBass * 0.88 + rawBass * 0.12
-    tracker.avgFlux = tracker.avgFlux * 0.86 + flux * 0.14
+    tracker.avgBass = tracker.avgBass * 0.92 + rawBass * 0.08
 
-    const kickHit = bassDelta > Math.max(0.02, tracker.avgBass * 0.18) && rawBass > 0.1
-    const fluxHit = flux > Math.max(0.03, tracker.avgFlux * 1.45)
+    const heavyBassHit =
+      bassDelta > Math.max(0.038, tracker.avgBass * 0.28) &&
+      rawBass > 0.24
 
-    if ((kickHit || fluxHit) && nowMs - tracker.lastBeatAt > 115) {
+    if (heavyBassHit && nowMs - tracker.lastBeatAt > 210) {
       tracker.lastBeatAt = nowMs
-      const strength = Math.max(
-        kickHit ? Math.min(1, bassDelta * 6 + rawBass * 0.65) : 0,
-        fluxHit ? Math.min(1, flux * 8) : 0,
-      )
-      triggeredBeat = Math.max(0.55, strength)
+      triggeredBeat = Math.max(0.5, Math.min(1, bassDelta * 5.2 + rawBass * 0.4))
     }
   } else {
     tracker.hasSignal = false
@@ -113,9 +98,9 @@ export function sampleAudioReactive({ isUploadedWebAudio, isPlaying }) {
   let targetEnergy = 0
   let triggeredBeat = 0
 
-  if (isPlaying && isUploadedWebAudio && analyser && freqData && prevFreqData) {
+  if (isPlaying && isUploadedWebAudio && analyser && freqData) {
     analyser.getByteFrequencyData(freqData)
-    const frame = analyzeSpectrumFrame(freqData, prevFreqData, state, now)
+    const frame = analyzeSpectrumFrame(freqData, state, now)
     targetBass = frame.rawBass
     targetEnergy = frame.rawEnergy
     triggeredBeat = frame.triggeredBeat
@@ -123,11 +108,11 @@ export function sampleAudioReactive({ isUploadedWebAudio, isPlaying }) {
     state.hasSignal = false
   }
 
-  const bassSmoothing = targetBass > state.bass ? 0.55 : 0.22
-  const energySmoothing = targetEnergy > state.energy ? 0.45 : 0.18
+  const bassSmoothing = targetBass > state.bass ? 0.42 : 0.16
+  const energySmoothing = targetEnergy > state.energy ? 0.35 : 0.15
   state.bass += (targetBass - state.bass) * bassSmoothing
   state.energy += (targetEnergy - state.energy) * energySmoothing
-  state.beat = Math.max(triggeredBeat, state.beat * 0.82)
+  state.beat = Math.max(triggeredBeat, state.beat * 0.84)
 
   if (state.bass < 0.001) state.bass = 0
   if (state.energy < 0.001) state.energy = 0

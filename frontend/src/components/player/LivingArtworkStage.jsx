@@ -38,7 +38,7 @@ export function LivingArtworkStage({
           isUploadedWebAudio,
           isPlaying,
         })
-        const scale = isPlaying ? 1 + reactive.beat * 0.075 + reactive.bass * 0.035 : 1
+        const scale = isPlaying ? 1 + reactive.beat * 0.048 + reactive.bass * 0.012 : 1
         beatScaleRef.current.style.transform = `scale(${scale.toFixed(4)})`
       }
       rafId = requestAnimationFrame(tick)
