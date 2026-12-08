@@ -363,12 +363,12 @@ export function YoutubePlayer() {
     >
       <div
         className={cn(
-          'h-full w-full',
+          'pointer-events-none h-full w-full',
           showVideoBackdrop &&
             'absolute left-1/2 top-1/2 h-[max(100vh,56.25vw)] w-[max(100vw,177.78vh)] -translate-x-1/2 -translate-y-1/2 scale-110 transform-gpu blur-xl will-change-transform',
         )}
       >
-        <div ref={hostRef} className="h-full w-full" />
+        <div ref={hostRef} className="pointer-events-none h-full w-full [&_iframe]:pointer-events-none" />
       </div>
     </div>
   )

@@ -243,11 +243,12 @@ export default function LivingCanvas({
 }) {
   return (
     <WebGLBoundary>
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <Canvas
           dpr={[1, 1.5]}
           camera={{ position: [0, 0, 5], fov: 46 }}
           frameloop={active ? 'always' : 'never'}
+          style={{ pointerEvents: 'none' }}
           gl={{ alpha: true, antialias: false, powerPreference: 'low-power' }}
         >
           <LivingScene

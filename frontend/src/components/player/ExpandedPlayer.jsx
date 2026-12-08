@@ -180,8 +180,9 @@ export function ExpandedPlayer() {
   }
 
   return (
-    <AnimatePresence>
-      {isExpanded && currentTrack && (
+    <>
+      <AnimatePresence>
+        {isExpanded && currentTrack && (
         <motion.div
           ref={containerRef}
           initial={{ opacity: 0, y: 36 }}
@@ -728,12 +729,13 @@ export function ExpandedPlayer() {
           </div>
         </motion.div>
       )}
+      </AnimatePresence>
       <SleepTimerModal isOpen={sleepModalOpen} onClose={() => setSleepModalOpen(false)} />
       <AddToPlaylistModal
         track={playlistTrack}
         isOpen={Boolean(playlistTrack)}
         onClose={() => setPlaylistTrack(null)}
       />
-    </AnimatePresence>
+    </>
   )
 }
