@@ -223,7 +223,7 @@ export function ExpandedPlayer() {
             aria-modal="true"
             aria-label="Expanded audio player"
             className={cn(
-              'fixed inset-x-0 top-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] md:inset-0 z-[52] flex flex-col justify-between overflow-y-auto overflow-x-hidden overscroll-none px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4 sm:px-8 sm:pt-5 sm:pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+              'fixed inset-0 z-[52] flex flex-col justify-between overflow-y-auto overflow-x-hidden overscroll-none px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-5 md:pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
               isYoutube ? 'bg-transparent' : 'bg-echo-bg',
             )}
           >
@@ -493,7 +493,7 @@ export function ExpandedPlayer() {
             </div>
 
             {/* Layers 2-6: Centerpiece Artwork Stage + Metadata + Symmetrical Controls */}
-            <div className="relative z-10 mx-auto my-auto flex w-full max-w-lg flex-col items-center gap-4 py-2 sm:gap-5">
+            <div className="relative z-10 mx-auto my-auto flex w-full max-w-lg flex-col items-center gap-2.5 py-1 sm:gap-4 sm:py-2">
               <LivingArtworkStage
                 track={currentTrack}
                 palette={palette}
@@ -505,11 +505,11 @@ export function ExpandedPlayer() {
                 pointerRef={pointerRef}
               />
 
-              <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+              <div className="flex w-full max-w-md flex-col items-center gap-2 text-center sm:gap-3">
                 <div className="w-full min-w-0 px-2">
                   <span
                     className={cn(
-                      'mb-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
+                      'mb-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
                       isYoutube
                         ? 'border border-white/20 bg-black/55 text-white shadow-sm'
                         : 'bg-echo-secondary/15 text-echo-secondary',
@@ -519,7 +519,7 @@ export function ExpandedPlayer() {
                   </span>
                   <h2
                     className={cn(
-                      'truncate text-[22px] sm:text-2xl font-bold tracking-tight',
+                      'truncate text-lg sm:text-2xl font-bold tracking-tight',
                       isYoutube
                         ? 'text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]'
                         : 'text-echo-text',
@@ -637,12 +637,12 @@ export function ExpandedPlayer() {
               </div>
 
               {/* Symmetrical Transport Controls */}
-              <div className="mx-auto grid w-full max-w-sm grid-cols-5 items-center justify-items-center pt-1">
+              <div className="mx-auto grid w-full max-w-sm grid-cols-5 items-center justify-items-center pt-0 sm:pt-1">
                 <MotionPlayerButton
                   onClick={toggleShuffle}
                   ariaLabel="Toggle shuffle"
                   className={cn(
-                    'h-11 w-11',
+                    'h-10 w-10 sm:h-11 sm:w-11',
                     isYoutube
                       ? shuffleMode
                         ? 'bg-white text-black hover:bg-white/90'
@@ -658,16 +658,16 @@ export function ExpandedPlayer() {
                 <MotionPlayerButton
                   onClick={previous}
                   ariaLabel="Previous track"
-                  className={cn('h-12 w-12', controlGlassClass)}
+                  className={cn('h-11 w-11 sm:h-12 sm:w-12', controlGlassClass)}
                 >
-                  <SkipBack className="h-6 w-6 fill-current" />
+                  <SkipBack className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
                 </MotionPlayerButton>
 
                 <MotionPlayerButton
                   onClick={togglePlay}
                   haptic="medium"
                   ariaLabel={isPlaying ? 'Pause' : 'Play'}
-                  className="h-16 w-16 bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/30 dark:shadow-black/60"
+                  className="h-14 w-14 sm:h-16 sm:w-16 bg-[var(--echo-player-cta-bg)] text-[var(--echo-player-cta-text)] shadow-xl shadow-black/30 dark:shadow-black/60"
                 >
                   {isPlaying ? (
                     <Pause className="h-6 w-6 fill-current" />
@@ -679,16 +679,16 @@ export function ExpandedPlayer() {
                 <MotionPlayerButton
                   onClick={next}
                   ariaLabel="Next track"
-                  className={cn('h-12 w-12', controlGlassClass)}
+                  className={cn('h-11 w-11 sm:h-12 sm:w-12', controlGlassClass)}
                 >
-                  <SkipForward className="h-6 w-6 fill-current" />
+                  <SkipForward className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
                 </MotionPlayerButton>
 
                 <MotionPlayerButton
                   onClick={toggleRepeat}
                   ariaLabel={`Repeat mode: ${repeatMode}`}
                   className={cn(
-                    'h-11 w-11',
+                    'h-10 w-10 sm:h-11 sm:w-11',
                     isYoutube
                       ? repeatMode !== 'off'
                         ? 'bg-white text-black hover:bg-white/90'

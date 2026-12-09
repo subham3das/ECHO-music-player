@@ -124,7 +124,7 @@ export function LivingArtworkStage({
       ref={stageRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative flex items-center justify-center py-2"
+      className="relative flex items-center justify-center py-1 sm:py-2"
     >
       <Suspense fallback={null}>
         {isActive && (
@@ -167,7 +167,7 @@ export function LivingArtworkStage({
               boxShadow: '0 18px 44px rgba(0,0,0,0.42)',
             }}
             className={cn(
-              'relative w-[min(74vw,296px)] aspect-square overflow-hidden rounded-[28px] border border-white/15 bg-echo-surface/80 transition-[box-shadow] duration-300 sm:w-72',
+              'relative w-[min(62vw,29dvh,252px)] aspect-square overflow-hidden rounded-[26px] border border-white/15 bg-echo-surface/80 transition-[box-shadow] duration-300 sm:w-[min(72vw,34dvh,288px)] sm:rounded-[28px]',
               artworkClassName,
             )}
           >
