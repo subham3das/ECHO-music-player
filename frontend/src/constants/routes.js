@@ -27,6 +27,16 @@ export const ROUTES = {
   REGISTER: '/register',
 }
 
+export function isAppSubdomain(hostname) {
+  const host =
+    typeof hostname === 'string'
+      ? hostname
+      : typeof window !== 'undefined'
+        ? window.location.hostname
+        : ''
+  return /^app\./i.test(host)
+}
+
 export const NAV_ITEMS = [
   { id: 'home', label: 'Home', path: ROUTES.HOME, icon: Home, mobilePrimary: true },
   { id: 'favorites', label: 'Favorites', path: ROUTES.FAVORITES, icon: Heart, mobilePrimary: true },

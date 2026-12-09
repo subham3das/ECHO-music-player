@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, beforeEach } from 'node:test'
-import { MOBILE_PRIMARY_NAV_ITEMS, ROUTES } from '../src/constants/routes.js'
+import { MOBILE_PRIMARY_NAV_ITEMS, ROUTES, isAppSubdomain } from '../src/constants/routes.js'
 import { usePlayerStore } from '../src/store/playerStore.js'
 import { useSleepTimerStore, computeFadeMultiplier, formatSleepCountdown } from '../src/store/sleepTimerStore.js'
 import { MOOD_MIX_CARDS } from '../src/constants/moods.js'
@@ -83,6 +83,9 @@ describe('Echo v2 Features Unit Suite', () => {
   it('configures 5 mobile bottom nav primary items and identifies ObjectIds vs ephemeral yt: IDs', () => {
     assert.equal(ROUTES.PUBLIC, '/')
     assert.equal(ROUTES.HOME, '/app')
+    assert.equal(isAppSubdomain('app.echo.app'), true)
+    assert.equal(isAppSubdomain('echo.app'), false)
+    assert.equal(isAppSubdomain('echo-music-player-five.vercel.app'), false)
     assert.deepEqual(
       MOBILE_PRIMARY_NAV_ITEMS.map((item) => item.id),
       ['home', 'favorites', 'library', 'browse', 'playlists'],

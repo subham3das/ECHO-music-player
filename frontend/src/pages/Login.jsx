@@ -6,6 +6,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card, EchoLogo, ErrorMessage, Input } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
+import { isAppOnlyMode } from '../utils/nativeBridge'
 
 export function Login() {
   const { login, isAuthenticated, isLoading, error, clearError } = useAuth()
@@ -50,7 +51,7 @@ export function Login() {
         className="w-full max-w-md"
       >
         <div className="mb-8 flex flex-col items-center text-center">
-          <EchoLogo className="mb-3" />
+          <EchoLogo to={isAppOnlyMode() ? null : ROUTES.PUBLIC} className="mb-3" />
           <h1 className="text-2xl font-bold tracking-tight text-echo-text">
             Sign in to Echo
           </h1>

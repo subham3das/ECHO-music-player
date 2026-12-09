@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Download, Menu, Moon, Sun, X } from 'lucide-react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ANDROID_APK_URL, GITHUB_REPO_URL } from '../../constants/links'
-import { ROUTES } from '../../constants/routes'
-import { useThemeStore } from '../../store/useThemeStore'
-import { cn } from '../../utils/cn'
-import { EchoLogo } from '../ui'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { EchoLogo } from '../components/ui'
+import { AuthSuspenseLoader } from '../components/ui/AuthSuspenseLoader'
+import { ANDROID_APK_URL, GITHUB_REPO_URL } from '../constants/links'
+import { ROUTES } from '../constants/routes'
+import { useThemeStore } from '../store/useThemeStore'
+import { cn } from '../utils/cn'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
@@ -17,7 +18,7 @@ const NAV_LINKS = [
   { label: 'FAQ', sectionId: 'faq' },
 ]
 
-export function PublicSiteShell({ children }) {
+export function MarketingLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mode = useThemeStore((state) => state.mode)
   const toggleMode = useThemeStore((state) => state.toggleMode)
@@ -49,10 +50,10 @@ export function PublicSiteShell({ children }) {
   }
 
   return (
-    <div className="min-h-dvh bg-echo-bg text-echo-text flex flex-col">
+    <div className="flex min-h-dvh flex-col bg-echo-bg text-echo-text">
       <header className="sticky top-0 z-40 border-b border-echo-border/80 bg-echo-bg/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <EchoLogo className="shrink-0" onClick={handleLogoClick} />
+          <EchoLogo to={ROUTES.PUBLIC} className="shrink-0" onClick={handleLogoClick} />
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
             {NAV_LINKS.map((item) => (
@@ -167,13 +168,17 @@ export function PublicSiteShell({ children }) {
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <Suspense fallback={<AuthSuspenseLoader />}>
+          <Outlet />
+        </Suspense>
+      </main>
 
       <footer className="border-t border-echo-border/80 bg-echo-surface/35">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
             <div className="space-y-3">
-              <EchoLogo />
+              <EchoLogo to={ROUTES.PUBLIC} />
               <p className="max-w-xs text-sm leading-relaxed text-echo-muted">
                 A personal music library and community discovery platform across web and Android. Built for ownership, clarity, and distraction-free listening.
               </p>

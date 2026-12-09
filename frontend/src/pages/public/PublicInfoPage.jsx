@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { ArrowLeft, ExternalLink, FileText, Mail, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { PublicSiteShell } from '../../components/marketing/PublicSiteShell'
 import { GITHUB_REPO_URL } from '../../constants/links'
 import { cn } from '../../utils/cn'
 
@@ -238,8 +237,7 @@ export function PublicInfoPage({ docKey = 'about' }) {
   }, [doc.title])
 
   return (
-    <PublicSiteShell>
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-echo-muted transition-colors hover:text-echo-text"
@@ -330,6 +328,5 @@ export function PublicInfoPage({ docKey = 'about' }) {
           </article>
         </div>
       </div>
-    </PublicSiteShell>
   )
 }

@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Network } from '@capacitor/network'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { StatusBar, Style } from '@capacitor/status-bar'
+import { isAppSubdomain } from '../constants/routes.js'
 
 const EchoMedia = typeof window !== 'undefined' ? registerPlugin('EchoMedia') : null
 
@@ -12,6 +13,10 @@ export function isNativePlatform() {
 
 export function isNativeAndroid() {
   return isNativePlatform() && Capacitor.getPlatform() === 'android'
+}
+
+export function isAppOnlyMode() {
+  return isNativePlatform() || isAppSubdomain()
 }
 
 export function convertNativeFileSrc(fileUri) {

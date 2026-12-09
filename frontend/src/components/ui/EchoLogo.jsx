@@ -1,8 +1,12 @@
 import { Link } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes'
 import { cn } from '../../utils/cn'
+import { isAppOnlyMode } from '../../utils/nativeBridge'
 
-export function EchoLogo({ compact = false, className, to = ROUTES.PUBLIC, onClick }) {
+export function EchoLogo({ compact = false, className, to, onClick }) {
+  const resolvedTo = to !== undefined ? to : isAppOnlyMode() ? ROUTES.HOME : ROUTES.PUBLIC
+  const ariaLabel = resolvedTo === ROUTES.HOME ? 'Echo home' : 'Echo public website'
+
   const inner = (
     <>
       <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-echo-primary via-echo-secondary to-echo-highlight p-[1px] shadow-lg shadow-echo-primary/20">
@@ -45,15 +49,15 @@ export function EchoLogo({ compact = false, className, to = ROUTES.PUBLIC, onCli
     </>
   )
 
-  if (!to) {
+  if (!resolvedTo) {
     return <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>{inner}</div>
   }
 
   return (
     <Link
-      to={to}
+      to={resolvedTo}
       onClick={onClick}
-      aria-label="Echo public website"
+      aria-label={ariaLabel}
       className={cn(
         'inline-flex items-center gap-2.5 select-none rounded-xl transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-echo-primary/60',
         className,

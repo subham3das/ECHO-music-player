@@ -28,7 +28,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { PublicSiteShell } from '../../components/marketing/PublicSiteShell'
 import { ANDROID_APK_URL, GITHUB_REPO_URL } from '../../constants/links'
 import { ROUTES } from '../../constants/routes'
 import { cn } from '../../utils/cn'
@@ -180,7 +179,7 @@ export function LandingPage() {
     PREVIEW_SCREENS.find((item) => item.id === selectedPreview) || PREVIEW_SCREENS[0]
 
   return (
-    <PublicSiteShell>
+    <>
       {/* HERO SECTION */}
       <section
         id="home"
@@ -787,6 +786,6 @@ export function LandingPage() {
           </div>
         )}
       </AnimatePresence>
-    </PublicSiteShell>
+    </>
   )
 }

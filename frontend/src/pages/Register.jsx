@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Button, Card, EchoLogo, ErrorMessage, Input } from '../components/ui'
 import { ROUTES } from '../constants/routes'
 import { useAuth } from '../hooks/useAuth'
+import { isAppOnlyMode } from '../utils/nativeBridge'
 
 export function Register() {
   const { register: registerUser, isAuthenticated, isLoading, error, clearError } = useAuth()
@@ -49,7 +50,7 @@ export function Register() {
         className="w-full max-w-md"
       >
         <div className="mb-8 flex flex-col items-center text-center">
-          <EchoLogo className="mb-3" />
+          <EchoLogo to={isAppOnlyMode() ? null : ROUTES.PUBLIC} className="mb-3" />
           <h1 className="text-2xl font-bold tracking-tight text-echo-text">
             Create your Echo account
           </h1>

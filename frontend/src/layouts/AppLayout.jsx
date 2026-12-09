@@ -39,7 +39,7 @@ function NavLinks({ items, onNavigate }) {
   })
 }
 
-export function AuthenticatedLayout() {
+export function AppLayout() {
   const { user, logout } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [pullDistance, setPullDistance] = useState(0)
